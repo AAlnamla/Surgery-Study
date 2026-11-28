@@ -35,6 +35,13 @@
   const topicById = (id) => GUIDE.find((t) => t.id === id);
   const qById = (id) => QUESTIONS.find((q) => q.id === id);
   const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+  // Two-tap confirm (window.confirm is blocked in sandboxed frames)
+  function armed(btn, label) {
+    if (btn.dataset.armed) return true;
+    btn.dataset.armed = "1"; const old = btn.textContent; btn.textContent = label || "Tap again to confirm";
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = old; } }, 3000);
+    return false;
+  }
   function toast(msg) {
     const t = document.createElement("div");
     t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
@@ -253,7 +260,7 @@
     }).join("") || `<div class="empty">No images here yet.</div>`;
     document.querySelectorAll("[data-reveal]").forEach((b) => b.onclick = () => { revealed.add(b.dataset.reveal); renderAtlas(); });
     document.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => {
-      if (!confirm("Delete this image?")) return;
+      if (!armed(b)) return;
       S.images = S.images.filter((x) => x.id !== b.dataset.del); save(); renderAtlas();
     });
     document.querySelectorAll(".imgwrap img").forEach((im) => im.onclick = () => {
@@ -530,7 +537,10 @@
         <label class="btn ghost sm" style="display:inline-block">Import backup<input type="file" id="imp" accept="application/json" hidden></label>
         <button class="btn ghost sm" id="rst">Reset</button>
       </div>
-      <p class="small muted">Saved in this browser only. Export to move it to another device.</p>`;
+      <details class="check"><summary>Restore by pasting a backup</summary>
+        <textarea id="pasteBox" rows="3" class="dxbox" placeholder="Paste backup text"></textarea>
+        <div class="btn-row"><button class="btn sm" id="pasteImp">Restore</button></div></details>
+      <p class="small muted">Saved in this browser only. Export (downloads a file and copies it) to move it to another device.</p>`;
 
     $("#shelf").onchange = (e) => { S.settings.shelfDate = e.target.value; save(); renderCountdown(); };
     if ($("#doDue")) $("#doDue").onclick = () => startQuiz(shuffle(dueQ).map((q) => q.id));
@@ -558,13 +568,19 @@
     $("#exp").onclick = () => {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" });
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-      a.download = "surgery-shelf-backup-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+      a.download = "surgery-shelf-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      try { a.click(); } catch (e) {}
+      if (navigator.clipboard) navigator.clipboard.writeText(JSON.stringify(S)).then(() => toast("Backup also copied to clipboard"), () => {});
+    };
+    $("#pasteImp").onclick = () => {
+      const t = $("#pasteBox").value.trim(); if (!t) return toast("Paste a backup first.");
+      try { S = Object.assign(blank(), JSON.parse(t)); save(); toast("Imported"); renderWeak(); } catch (e) { toast("That didn't parse."); }
     };
     $("#imp").onchange = (e) => {
       const f = e.target.files[0]; if (!f) return;
       f.text().then((t) => { S = Object.assign(blank(), JSON.parse(t)); save(); toast("Imported"); renderWeak(); }).catch(() => toast("That file didn't parse."));
     };
-    $("#rst").onclick = () => { if (confirm("Erase all progress on this device?")) { S = blank(); save(); renderWeak(); } };
+    $("#rst").onclick = (e) => { if (armed(e.currentTarget, "Tap again to erase everything")) { S = blank(); save(); renderWeak(); } };
   }
   function missCard(m, isDueCard) {
     const d = new Date(m.due);
