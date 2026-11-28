@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Surgery Shelf">
+<title>Surgery Shelf</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Surgery Shelf</div>
+  <div class="countdown" id="countdown"></div>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<nav class="tabs" id="tabs" aria-label="Sections">
+  <button data-tab="guide"><span class="ico">≡</span><span>Guide</span></button>
+  <button data-tab="atlas"><span class="ico">◐</span><span>Atlas</span></button>
+  <button data-tab="lookalikes"><span class="ico">⇄</span><span>Look-alikes</span></button>
+  <button data-tab="quiz"><span class="ico">?</span><span>Quiz</span></button>
+  <button data-tab="weak"><span class="ico">↯</span><span>My weakness</span></button>
+</nav>
+
+<div id="lightbox" class="lightbox" hidden></div>
+
+<script src="data/guide.js"></script>
+<script src="data/lookalikes.js"></script>
+<script src="data/atlas.js"></script>
+<script src="data/questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
