@@ -120,21 +120,29 @@
     view.innerHTML = `
       <h1>Guide</h1>
       <p class="sub">Mechanism → one-liner → management ladder → traps → check yourself. Built around your weak spots (vascular, GI, periop) and de Virgilio.</p>
-      <div class="card tap" id="ladderCard">
+      <div class="hero" id="ladderCard">
         <div class="kicker">Read before every block</div>
         <div class="title">The management ladder</div>
-        <div class="one">Least invasive that <b>works</b> — and when to climb.</div>
+        <div class="one small">Least invasive that <b>works</b> — and when to climb.</div>
       </div>
-      <div class="card tap" id="mythCard">
-        <div class="kicker">From your NBME reviews</div>
-        <div class="title">Things you said that were wrong — fixed</div>
-        <div class="one">${(window.MISCONCEPTIONS || []).length} misconceptions, one line each.</div>
+      <div class="duo">
+        <div class="card tap" id="mythCard" style="--sys:var(--s-trauma)">
+          <div class="kicker"><span class="dot"></span>Your NBMEs</div>
+          <div class="title">Misconceptions, fixed</div>
+          <div class="small muted">${(window.MISCONCEPTIONS || []).length} one-liners</div>
+        </div>
+        <div class="card tap" id="nbmeQuiz" style="--sys:var(--s-endo)">
+          <div class="kicker"><span class="dot"></span>Quiz</div>
+          <div class="title">Your NBME traps</div>
+          <div class="small muted">${QUESTIONS.filter((q) => q.nbme).length} questions</div>
+        </div>
       </div>
       <input class="search" id="gsearch" placeholder="Search topics (e.g. HIT, volvulus, Parkland)" value="${esc(guideQ)}">
       <div id="gchips"></div>
       <div id="glist"></div>`;
     $("#ladderCard").onclick = () => { location.hash = "guide/ladder"; };
     $("#mythCard").onclick = () => { location.hash = "guide/myths"; };
+    $("#nbmeQuiz").onclick = () => startQuiz(shuffle(QUESTIONS.filter((q) => q.nbme)).map((q) => q.id));
     const draw = () => {
       $("#gchips").innerHTML = ""; $("#gchips").appendChild(chips(guideSys, (id) => { guideSys = id; draw(); }));
       const q = guideQ.toLowerCase();
@@ -144,8 +152,8 @@
         const st = S.topics[t.id];
         const badge = st ? `<span class="badge ${st.status === "got" ? "ok" : "bad"}">${st.status === "got" ? "Got it" : "Shaky"}</span>` : "";
         const nQ = QUESTIONS.filter((x) => x.topic === t.id).length;
-        return `<div class="card tap" data-id="${t.id}">
-          <div class="row"><span class="kicker">${esc(sysName(t.system))} · ${esc(t.ch)}</span><span class="spacer"></span>${badge}</div>
+        return `<div class="card tap" data-id="${t.id}" style="--sys:var(--s-${t.system})">
+          <div class="row"><span class="kicker"><span class="dot"></span>${esc(sysName(t.system))}</span><span class="spacer"></span>${badge}</div>
           <div class="title">${esc(t.title)}</div>
           <div class="one small">${esc(t.one)}</div>
           ${nQ ? `<div class="small muted" style="margin-top:4px">${nQ} question${nQ > 1 ? "s" : ""}</div>` : ""}
@@ -185,7 +193,7 @@
     const looks = LOOKALIKES.filter((l) => l.system === t.system).slice(0, 4);
     view.innerHTML = `
       <button class="back" id="gback">← Guide</button>
-      <div class="kicker muted small">${esc(sysName(t.system))} · ${esc(t.ch)}</div>
+      <div class="kicker muted small" style="--sys:var(--s-${t.system});display:flex;gap:6px;align-items:center"><span class="dot"></span>${esc(sysName(t.system))} · ${esc(t.ch)}</div>
       <h1>${esc(t.title)}</h1>
       <div class="pearl"><b>${esc(t.one)}</b></div>
 
@@ -258,11 +266,11 @@
       const img = src
         ? `<img loading="lazy" src="${esc(src)}" alt="${hide ? "Unknown image" : esc(a.dx)}" data-full="${esc(a.user ? a.src : commons(a.file, 1600))}" onerror="window.__imgFail(this)">`
         : `<div class="fallback">No open-licence image for this one${a.link ? " —<br>tap “See case” for real examples" : ""}.</div>`;
-      return `<div class="card">
+      return `<div class="card" style="--sys:var(--s-${a.system})">
         <div class="imgwrap">${img}</div>
         ${hide
           ? `<button class="btn sm" style="margin-top:10px" data-reveal="${a.id}">What is it? Tap to reveal</button>`
-          : `<div class="kicker" style="margin-top:8px">${esc(sysName(a.system))}${a.user ? " · yours" : ""}</div>
+          : `<div class="kicker" style="margin-top:10px"><span class="dot"></span>${esc(sysName(a.system))}${a.user ? " · yours" : ""}</div>
              <div class="title">${esc(a.dx)}</div>
              <div class="section"><div class="label">Look for</div><ul class="tight">${(a.look || []).map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>
              ${a.so ? `<div class="pearl small"><b>So what:</b> ${esc(a.so)}</div>` : ""}
@@ -330,8 +338,8 @@
       <div id="lchips"></div><div id="llist"></div>`;
     $("#lchips").appendChild(chips(looksSys, (id) => { looksSys = id; renderLooks(); }));
     const list = LOOKALIKES.filter((l) => looksSys === "all" || l.system === looksSys);
-    $("#llist").innerHTML = list.map((l) => `<div class="card tap" data-id="${l.id}">
-      <div class="kicker">${esc(sysName(l.system))}</div><div class="title">${esc(l.title)}</div>
+    $("#llist").innerHTML = list.map((l) => `<div class="card tap" data-id="${l.id}" style="--sys:var(--s-${l.system})">
+      <div class="kicker"><span class="dot"></span>${esc(sysName(l.system))}</div><div class="title">${esc(l.title)}</div>
       <div class="one small muted">${esc(l.sep)}</div></div>`).join("") || `<div class="empty">None for this system yet.</div>`;
     document.querySelectorAll("#llist .card").forEach((c) => c.onclick = () => location.hash = "lookalikes/" + c.dataset.id);
   }
@@ -342,7 +350,7 @@
       <button class="back" id="lback">← Look-alikes</button>
       <div class="kicker muted small">${esc(sysName(l.system))}</div>
       <h1>${esc(l.title)}</h1>
-      <div style="overflow-x:auto"><table class="cmp">
+      <div class="card tablecard"><table class="cmp">
         <thead><tr><th></th>${l.cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
         <tbody>${l.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
       </table></div>
@@ -404,7 +412,7 @@
       <div class="row small muted"><span>Q ${session.i + 1} / ${session.ids.length} · ${esc(sysName(q.system))}</span><span class="spacer"></span><button class="back" id="qquit">End</button></div>
       <div class="progress"><div style="width:${pct(session.i, session.ids.length)}%"></div></div>
       ${q.nbme ? `<div class="small muted" style="margin-bottom:4px">Built from your NBME ${esc(q.nbme)} — new vignette, same trap.</div>` : ""}
-      <div class="card"><div class="stem">${esc(q.stem)}</div>
+      <div class="card" style="--sys:var(--s-${q.system})"><div class="stem">${esc(q.stem)}</div>
         <input class="dxbox" id="dx" placeholder="Dx is ___ , they're asking ___ (before the options)">
         <div class="opts" id="opts">${order.map((oi, k) => `<button class="opt" data-oi="${oi}"><span class="l">${"ABCDEFG"[k]}.</span>${esc(q.options[oi].t)}</button>`).join("")}</div>
         <div id="confWrap"></div>
