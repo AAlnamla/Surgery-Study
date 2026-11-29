@@ -117,9 +117,20 @@
   // =====================================================================
   let guideSys = "all", guideQ = "";
   function renderGuide() {
+    const st = systemStats();
+    const answered = S.attempts.length, solidN = S.attempts.filter((x) => x.ok && x.conf === "sure").length;
+    const dueN = dueQuestions().length + dueMisses().length;
+    const days = S.settings.shelfDate ? Math.max(0, Math.ceil((new Date(S.settings.shelfDate + "T08:00:00").getTime() - now()) / DAY)) : null;
     view.innerHTML = `
-      <h1>Guide</h1>
-      <p class="sub">Mechanism → one-liner → management ladder → traps → check yourself. Built around your weak spots (vascular, GI, periop) and de Virgilio.</p>
+      ${islandScene(st)}
+      <div class="tiles">
+        <div class="tile"><div class="k">Shelf in</div><div class="n">${days == null ? "—" : days}<small>${days == null ? "set date" : "days"}</small></div></div>
+        <div class="tile"><div class="k">Answered</div><div class="n">${answered}<small>Qs</small></div></div>
+        <div class="tile"><div class="k">Solid</div><div class="n">${pct(solidN, answered)}<small>% sure + right</small></div></div>
+        <div class="tile"><div class="k">Due today</div><div class="n">${dueN}<small>reviews</small></div></div>
+      </div>
+      <h2>Today</h2>
+      ${dueN ? `<div class="card tap today" id="dueCard" style="--sys:var(--s-periop)"><div class="ic">↻</div><div><div class="title">Review what's due</div><div class="small muted">${dueN} item${dueN > 1 ? "s" : ""} on the spacing schedule</div></div></div>` : ""}
       <div class="hero" id="ladderCard">
         <div class="kicker">Read before every block</div>
         <div class="title">The management ladder</div>
@@ -137,11 +148,15 @@
           <div class="small muted">${QUESTIONS.filter((q) => q.nbme).length} questions</div>
         </div>
       </div>
+      <h2>Topics</h2>
+      <p class="sub">Mechanism → one-liner → management ladder → traps → check yourself.</p>
       <input class="search" id="gsearch" placeholder="Search topics (e.g. HIT, volvulus, Parkland)" value="${esc(guideQ)}">
       <div id="gchips"></div>
       <div id="glist"></div>`;
     $("#ladderCard").onclick = () => { location.hash = "guide/ladder"; };
     $("#mythCard").onclick = () => { location.hash = "guide/myths"; };
+    if ($("#dueCard")) $("#dueCard").onclick = () => { location.hash = "weak"; };
+    if (!S.settings.shelfDate) document.querySelector(".tile").onclick = () => { location.hash = "weak"; };
     $("#nbmeQuiz").onclick = () => startQuiz(shuffle(QUESTIONS.filter((q) => q.nbme)).map((q) => q.id));
     const draw = () => {
       $("#gchips").innerHTML = ""; $("#gchips").appendChild(chips(guideSys, (id) => { guideSys = id; draw(); }));
@@ -163,6 +178,51 @@
     };
     $("#gsearch").oninput = (e) => { guideQ = e.target.value; draw(); };
     draw();
+  }
+
+  // Grove-style floating island: one tree per system, grows with "solid" (sure + right) %.
+  function islandScene(stats) {
+    const W = 800, H = 450, cx = 400, cy = 235, rx = 270, ry = 72;
+    let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    const stars = Array.from({ length: 40 }, () => `<circle cx="${(rnd() * W).toFixed(0)}" cy="${(rnd() * 170).toFixed(0)}" r="${(rnd() * 1.4 + 0.3).toFixed(1)}" fill="#fff" opacity="${(rnd() * 0.6 + 0.2).toFixed(2)}"/>`).join("");
+    // jagged underside
+    const under = []; const n = 16;
+    for (let i = 0; i <= n; i++) { const t = i / n, x = cx - rx + t * 2 * rx; const d = Math.sin(t * Math.PI); under.push([x, cy + 10 + d * (150 + (i % 2 ? 22 : -8))]); }
+    const top = []; for (let i = 0; i < 28; i++) { const t = (i / 28) * Math.PI * 2; top.push([cx + Math.cos(t) * rx * (1 + (i % 3 === 0 ? 0.02 : 0)), cy + Math.sin(t) * ry]); }
+    const P = (pts) => pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
+    const sides = [[cx - rx, cy]].concat(under).concat([[cx + rx, cy]]);
+    const slots = [[-200, -12], [-135, 30], [-70, -30], [-10, 24], [55, -34], [118, 22], [190, -8], [-175, 52], [45, 56], [160, 50]];
+    const trees = SYSTEMS.map((s, i) => {
+      const x = cx + slots[i][0], y = cy + slots[i][1];
+      const stt = stats.find((z) => z.id === s.id) || { n: 0, solid: 0 };
+      const k = stt.n ? 0.55 + stt.solid / 100 * 0.85 : 0.45;
+      const col = `var(--s-${s.id})`;
+      const h = 72 * k, w = 44 * k;
+      return `<g opacity="${stt.n ? 1 : 0.55}">
+        <rect x="${(x - 2.5 * k).toFixed(1)}" y="${(y - h * 0.55).toFixed(1)}" width="${(5 * k).toFixed(1)}" height="${(h * 0.55).toFixed(1)}" fill="#6b4a3a"/>
+        <polygon points="${P([[x - w, y - h * 0.45], [x, y - h * 1.25], [x + w, y - h * 0.45]])}" fill="${col}"/>
+        <polygon points="${P([[x, y - h * 1.25], [x + w, y - h * 0.45], [x + w * 0.2, y - h * 0.5]])}" fill="#000" opacity=".18"/>
+        <ellipse cx="${x}" cy="${y + 1}" rx="${(w * 0.8).toFixed(1)}" ry="${(4 * k).toFixed(1)}" fill="#000" opacity=".15"/>
+      </g>`;
+    }).join("");
+    const legend = SYSTEMS.map((s) => `<span><i style="background:var(--s-${s.id})"></i>${esc(s.name.split(" ")[0])}</span>`).join("");
+    const any = stats.some((s) => s.n);
+    return `<div class="scene" role="img" aria-label="Island with one tree per system; trees grow as your sure-and-right rate rises">
+      <svg viewBox="100 40 600 420" preserveAspectRatio="xMidYMax meet">
+        ${stars}
+        <g class="bob">
+          <polygon points="${P(sides)}" fill="#8a5a44"/>
+          <polygon points="${P(sides.map(([x, y]) => [x, y < cy + 40 ? y : cy + (y - cy) * 0.45]))}" fill="#a87355"/>
+          <rect x="${cx - rx + 40}" y="${cy + 8}" width="14" height="${H - cy}" fill="#8fd0e0" opacity=".75"/>
+          <polygon points="${P(top)}" fill="#e7c9a0"/>
+          <polygon points="${P(top.map(([x, y]) => [cx + (x - cx) * 0.96, cy + (y - cy) * 0.82 - 6]))}" fill="#f0d6b0"/>
+          <path d="M ${cx - rx + 47} ${cy + 4} Q ${cx - 80} ${cy - 10} ${cx + 30} ${cy + 6}" stroke="#8fd0e0" stroke-width="9" fill="none" stroke-linecap="round" opacity=".9"/>
+          ${trees}
+        </g>
+      </svg>
+      <div class="cap"><b>Your shelf island</b><span>${any ? "Each tree grows with your sure-and-right rate." : "Answer questions to grow a tree for each system."}</span></div>
+    </div>
+    <div class="legend-row">${legend}</div>`;
   }
 
   function renderLadder() {

@@ -17,19 +17,18 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">Surgery Shelf</div>
+  <div class="brand">Shelf</div>
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <button data-tab="guide">Guide</button>
+    <button data-tab="atlas">Atlas</button>
+    <button data-tab="lookalikes">Compare</button>
+    <button data-tab="quiz">Quiz</button>
+    <button data-tab="weak">Weak spots</button>
+  </nav>
   <div class="countdown" id="countdown"></div>
 </header>
 
 <main id="view" tabindex="-1"></main>
-
-<nav class="tabs" id="tabs" aria-label="Sections">
-  <button data-tab="guide"><span class="ico">≡</span><span>Guide</span></button>
-  <button data-tab="atlas"><span class="ico">◐</span><span>Atlas</span></button>
-  <button data-tab="lookalikes"><span class="ico">⇄</span><span>Look-alikes</span></button>
-  <button data-tab="quiz"><span class="ico">?</span><span>Quiz</span></button>
-  <button data-tab="weak"><span class="ico">↯</span><span>My weakness</span></button>
-</nav>
 
 <div id="lightbox" class="lightbox" hidden></div>
 
