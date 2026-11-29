@@ -8,7 +8,7 @@
   --ok-bg: #e4efdc; --bad-bg: #f8e3df; --warn-bg: #f7ead9;
   /* system tints (Grove pastel family) */
   --s-vascular: #f0a9c2; --s-ugi: #f2ad74; --s-lgi: #e8c07a; --s-hpb: #b7cf8a; --s-trauma: #e89a8a;
-  --s-periop: #7fc2c9; --s-ortho: #c9b9a6; --s-endo: #b88fd0; --s-peds: #9fbf8c; --s-uro: #a5b4e6;
+  --s-periop: #7fc2c9; --s-ortho: #c9b9a6; --s-endo: #b88fd0; --s-peds: #9fbf8c; --s-uro: #a5b4e6; --s-chest: #8fb3d9;
   --radius: 24px; --tabh: 76px;
   font-size: 16px;
 }
@@ -254,3 +254,23 @@ table.cmp td:first-child { font-weight: 700; color: var(--muted); width: 22%; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); background: var(--foreground); color: var(--background); padding: 12px 18px; border-radius: 16px; z-index: 60; font-size: 0.92rem; font-weight: 600; box-shadow: 0 14px 28px -12px var(--clay-shadow); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* 3D island */
+.scene.has3d svg { display: none; }
+.scene canvas.island3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+.scene canvas.island3d:active { cursor: grabbing; }
+.scene .cap { pointer-events: none; z-index: 1; }
+
+/* exam */
+.clock { font-family: Nunito, sans-serif; font-weight: 900; color: var(--foreground); background: var(--sunken); padding: 3px 10px; border-radius: 999px; margin-right: 8px; font-variant-numeric: tabular-nums; }
+.clock.low { color: var(--danger); background: var(--bad-bg); }
+.conf .btn.on { outline: 3px solid var(--foreground); outline-offset: 2px; }
+details.rev summary { display: flex; gap: 8px; align-items: center; }
+details.rev summary::before { content: none; }
+details.rev .opt { margin: 6px 0; }
+
+/* recall */
+.flash { min-height: 260px; display: flex; flex-direction: column; }
+.flash .front { font-family: Nunito, sans-serif; font-weight: 800; font-size: 1.25rem; line-height: 1.35; margin: 14px 0; text-wrap: pretty; }
+.flash .back-face { padding: 14px 16px; border-radius: 18px; background: var(--ok-bg); font-size: 1rem; }
+.flash .btn-row { margin-top: auto; padding-top: 14px; }

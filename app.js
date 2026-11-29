@@ -1,6 +1,7 @@
 /* Surgery Shelf — single-file app. No build step. Progress lives in localStorage. */
 (function () {
   "use strict";
+  const VER = ((document.currentScript && document.currentScript.src) || "").split("?v=")[1] || "";
 
   // ---------- storage ----------
   const KEY = "surgeryShelf.v1";
@@ -11,13 +12,18 @@
     misses: [],            // manual miss log
     images: [],            // user images {id, dx, system, look, src}
     nbmes: [],             // user-logged NBME scores
-    settings: { shelfDate: "" }
+    cards: {},             // recall card id -> {box, due}
+    exams: [],             // timed blocks {ts, n, ok, omit, secs}
+    days: {},              // "YYYY-MM-DD" -> {q, c} answered that day
+    settings: { shelfDate: "", rate: 1 }
   });
   let S;
   function load() {
     try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || "{}")); }
     catch (e) { S = blank(); }
-    S.settings = Object.assign({ shelfDate: "" }, S.settings || {});
+    S.settings = Object.assign({ shelfDate: "", rate: 1 }, S.settings || {});
+    ["cards", "days"].forEach((k) => { if (!S[k] || typeof S[k] !== "object") S[k] = {}; });
+    if (!Array.isArray(S.exams)) S.exams = [];
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -50,6 +56,17 @@
   }
   const commons = (file, w) => "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(file) + (w ? "?width=" + w : "");
   const commonsPage = (file) => "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(file);
+  const dayKey = (t) => { const d = new Date(t || Date.now()); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  function bump(kind) { const k = dayKey(); const d = S.days[k] || (S.days[k] = { q: 0, c: 0 }); d[kind]++; }
+  function streak() {
+    const has = (t) => { const d = S.days[dayKey(t)]; return !!d && d.q + d.c > 0; };
+    let n = 0, t = now();
+    if (!has(t)) t -= DAY;                 // today not done yet doesn't break the streak
+    while (has(t)) { n++; t -= DAY; }
+    return n;
+  }
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const fmtClock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
   // ---------- spaced repetition (Leitner) ----------
@@ -66,10 +83,24 @@
   function dueQuestions() { return QUESTIONS.filter((q) => isDue(S.srs[q.id])); }
   function dueMisses() { return S.misses.filter((m) => !m.done && m.due <= today0() + DAY - 1); }
 
+  // ---------- recall deck: built from the checks, the look-alike separators and your misconceptions ----------
+  let _deck = null;
+  function deck() {
+    if (_deck) return _deck;
+    const d = [];
+    GUIDE.forEach((t) => (t.checks || []).forEach((c, i) => d.push({ id: "c:" + t.id + ":" + i, system: t.system, topic: t.id, kind: t.title, front: c.q, back: c.a })));
+    LOOKALIKES.forEach((l) => d.push({ id: "s:" + l.id, system: l.system, look: l.id, kind: "What separates them?", front: l.title, back: l.sep }));
+    (window.MISCONCEPTIONS || []).forEach((m, i) => d.push({ id: "m:" + i, system: null, myth: true, kind: "You said this. What's the correct version?", front: m[0], back: m[1] }));
+    return (_deck = d);
+  }
+  const cardById = (id) => deck().find((c) => c.id === id);
+  function dueCards() { return deck().filter((c) => isDue(S.cards[c.id])); }
+  function dueTotal() { return dueQuestions().length + dueCards().length + dueMisses().length; }
+
   // ---------- header countdown ----------
   function renderCountdown() {
     const el = $("#countdown");
-    const due = dueQuestions().length + dueMisses().length;
+    const due = dueTotal();
     let txt = due ? due + " due" : "";
     if (S.settings.shelfDate) {
       const days = Math.ceil((new Date(S.settings.shelfDate + "T08:00:00").getTime() - now()) / DAY);
@@ -83,6 +114,7 @@
     const [tab, arg] = (location.hash.replace(/^#/, "") || "guide").split("/");
     document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
     window.scrollTo(0, 0);
+    if (island) { island.dispose(); island = null; }
     if (tab === "guide") arg ? renderTopic(arg) : renderGuide();
     else if (tab === "atlas") renderAtlas();
     else if (tab === "lookalikes") arg ? renderLook(arg) : renderLooks();
@@ -115,11 +147,11 @@
   // =====================================================================
   // GUIDE
   // =====================================================================
-  let guideSys = "all", guideQ = "";
+  let guideSys = "all", guideQ = "", island = null;
   function renderGuide() {
     const st = systemStats();
     const answered = S.attempts.length, solidN = S.attempts.filter((x) => x.ok && x.conf === "sure").length;
-    const dueN = dueQuestions().length + dueMisses().length;
+    const dueN = dueTotal();
     const days = S.settings.shelfDate ? Math.max(0, Math.ceil((new Date(S.settings.shelfDate + "T08:00:00").getTime() - now()) / DAY)) : null;
     view.innerHTML = `
       ${islandScene(st)}
@@ -127,10 +159,10 @@
         <div class="tile"><div class="k">Shelf in</div><div class="n">${days == null ? "—" : days}<small>${days == null ? "set date" : "days"}</small></div></div>
         <div class="tile"><div class="k">Answered</div><div class="n">${answered}<small>Qs</small></div></div>
         <div class="tile"><div class="k">Solid</div><div class="n">${pct(solidN, answered)}<small>% sure + right</small></div></div>
-        <div class="tile"><div class="k">Due today</div><div class="n">${dueN}<small>reviews</small></div></div>
+        <div class="tile"><div class="k">Streak</div><div class="n">${streak()}<small>day${streak() === 1 ? "" : "s"}</small></div></div>
       </div>
       <h2>Today</h2>
-      ${dueN ? `<div class="card tap today" id="dueCard" style="--sys:var(--s-periop)"><div class="ic">↻</div><div><div class="title">Review what's due</div><div class="small muted">${dueN} item${dueN > 1 ? "s" : ""} on the spacing schedule</div></div></div>` : ""}
+      ${todayPlan(st, days)}
       <div class="hero" id="ladderCard">
         <div class="kicker">Read before every block</div>
         <div class="title">The management ladder</div>
@@ -148,17 +180,26 @@
           <div class="small muted">${QUESTIONS.filter((q) => q.nbme).length} questions</div>
         </div>
       </div>
-      <h2>Topics</h2>
+      <h2 id="topicsHead">Topics</h2>
       <p class="sub">Mechanism → one-liner → management ladder → traps → check yourself.</p>
       <input class="search" id="gsearch" placeholder="Search topics (e.g. HIT, volvulus, Parkland)" value="${esc(guideQ)}">
       <div id="gchips"></div>
       <div id="glist"></div>`;
     $("#ladderCard").onclick = () => { location.hash = "guide/ladder"; };
     $("#mythCard").onclick = () => { location.hash = "guide/myths"; };
-    if ($("#dueCard")) $("#dueCard").onclick = () => { location.hash = "weak"; };
+    document.querySelectorAll("[data-plan]").forEach((c) => c.onclick = () => runPlan(c.dataset.plan, c.dataset.arg));
+    const sceneEl = $("#scene");
+    if (sceneEl && !matchMedia("(prefers-reduced-data: reduce)").matches) {
+      const items = SYSTEMS.map((s) => { const z = st.find((y) => y.id === s.id) || { n: 0, solid: 0 }; return { id: s.id, color: cssVar("--s-" + s.id), seen: z.n > 0, k: z.solid / 100 }; });
+      import("./island.js" + (VER ? "?v=" + VER : "")).then((m) => m.mountIsland(sceneEl, items, {
+        still: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        onPick: (id) => { guideSys = id; const el = $("#topicsHead"); if (el) el.scrollIntoView({ behavior: "smooth" }); renderGuideList && renderGuideList(); }
+      })).then((h) => { if (h) { if (location.hash.replace("#", "").split("/")[0] === "guide" || !location.hash) island = h; else h.dispose(); } }).catch(() => {});
+    }
     if (!S.settings.shelfDate) document.querySelector(".tile").onclick = () => { location.hash = "weak"; };
     $("#nbmeQuiz").onclick = () => startQuiz(shuffle(QUESTIONS.filter((q) => q.nbme)).map((q) => q.id));
-    const draw = () => {
+    const draw = renderGuideList = () => {
+      if (!$("#gchips")) return;
       $("#gchips").innerHTML = ""; $("#gchips").appendChild(chips(guideSys, (id) => { guideSys = id; draw(); }));
       const q = guideQ.toLowerCase();
       const list = GUIDE.filter((t) => (guideSys === "all" || t.system === guideSys) &&
@@ -180,6 +221,32 @@
     draw();
   }
 
+  let renderGuideList = null;
+
+  // Today: a short plan picked from what's due and what's weakest.
+  function todayPlan(st, days) {
+    const items = [];
+    const dq = dueQuestions().length, dc = dueCards().length, dm = dueMisses().length;
+    if (dq + dc) items.push({ plan: "due", ic: "↻", sys: "periop", title: "Clear your reviews", sub: `${dq ? dq + " question" + (dq > 1 ? "s" : "") : ""}${dq && dc ? " + " : ""}${dc ? dc + " recall card" + (dc > 1 ? "s" : "") : ""} due` });
+    if (dm) items.push({ plan: "misses", ic: "✎", sys: "trauma", title: "Your logged misses", sub: `${dm} due — say the separator out loud` });
+    const seen = st.filter((s) => s.n >= 3).sort((a, b) => a.solid - b.solid);
+    const weak = seen[0] ? seen[0].id : (window.RED_FLAGS && RED_FLAGS[0] ? (topicById(RED_FLAGS[0].topics[0]) || {}).system : "vascular");
+    items.push({ plan: "weak", arg: weak, ic: "◎", sys: weak, title: `Block: ${sysName(weak)}`, sub: seen[0] ? `Your lowest solid rate (${seen[0].solid}%). 10 questions.` : "Flagged on both NBMEs. 10 questions." });
+    const unseen = QUESTIONS.filter((q) => !S.srs[q.id]).length;
+    if (days != null && days <= 21) items.push({ plan: "exam", ic: "⏱", sys: "endo", title: "Timed block, exam pace", sub: `${days} days left. 20 questions, 90 s each, no feedback until the end.` });
+    else if (unseen) items.push({ plan: "recall", ic: "⚡", sys: "endo", title: "5-minute rapid recall", sub: `${deck().length} cards from checks, separators and your misconceptions` });
+    return items.slice(0, 3).map((it) => `<div class="card tap today" data-plan="${it.plan}" data-arg="${esc(it.arg || "")}" style="--sys:var(--s-${it.sys})"><div class="ic">${it.ic}</div><div><div class="title">${esc(it.title)}</div><div class="small muted">${esc(it.sub)}</div></div></div>`).join("");
+  }
+  function runPlan(kind, arg) {
+    if (kind === "due") {
+      const qs = dueQuestions().map((q) => q.id), cs = dueCards().map((c) => c.id);
+      if (qs.length) startQuiz(shuffle(qs)); else startRecall(shuffle(cs));
+    } else if (kind === "misses") location.hash = "weak";
+    else if (kind === "weak") startQuiz(shuffle(QUESTIONS.filter((q) => q.system === arg)).slice(0, 10).map((q) => q.id));
+    else if (kind === "exam") startExam(shuffle(QUESTIONS).slice(0, 20).map((q) => q.id));
+    else if (kind === "recall") startRecall(shuffle(deck().map((c) => c.id)).slice(0, 20));
+  }
+
   // Grove-style floating island: one tree per system, grows with "solid" (sure + right) %.
   function islandScene(stats) {
     const W = 800, H = 450, cx = 400, cy = 235, rx = 270, ry = 72;
@@ -191,9 +258,9 @@
     const top = []; for (let i = 0; i < 28; i++) { const t = (i / 28) * Math.PI * 2; top.push([cx + Math.cos(t) * rx * (1 + (i % 3 === 0 ? 0.02 : 0)), cy + Math.sin(t) * ry]); }
     const P = (pts) => pts.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
     const sides = [[cx - rx, cy]].concat(under).concat([[cx + rx, cy]]);
-    const slots = [[-200, -12], [-135, 30], [-70, -30], [-10, 24], [55, -34], [118, 22], [190, -8], [-175, 52], [45, 56], [160, 50]];
+    const slots = [[-200, -12], [-135, 30], [-70, -30], [-10, 24], [55, -34], [118, 22], [190, -8], [-175, 52], [45, 56], [160, 50], [-60, 58], [100, -6]];
     const trees = SYSTEMS.map((s, i) => {
-      const x = cx + slots[i][0], y = cy + slots[i][1];
+      const sl = slots[i % slots.length], x = cx + sl[0], y = cy + sl[1];
       const stt = stats.find((z) => z.id === s.id) || { n: 0, solid: 0 };
       const k = stt.n ? 0.55 + stt.solid / 100 * 0.85 : 0.45;
       const col = `var(--s-${s.id})`;
@@ -207,20 +274,18 @@
     }).join("");
     const legend = SYSTEMS.map((s) => `<span><i style="background:var(--s-${s.id})"></i>${esc(s.name.split(/[ ,/]/)[0])}</span>`).join("");
     const any = stats.some((s) => s.n);
-    return `<div class="scene" role="img" aria-label="Island with one tree per system; trees grow as your sure-and-right rate rises">
+    return `<div class="scene" id="scene" role="img" aria-label="Island with one tree per system; trees grow as your sure-and-right rate rises">
       <svg viewBox="100 40 600 420" preserveAspectRatio="xMidYMax meet">
         ${stars}
         <g class="bob">
           <polygon points="${P(sides)}" fill="#8a5a44"/>
           <polygon points="${P(sides.map(([x, y]) => [x, y < cy + 40 ? y : cy + (y - cy) * 0.45]))}" fill="#a87355"/>
-          <rect x="${cx - rx + 40}" y="${cy + 8}" width="14" height="${H - cy}" fill="#8fd0e0" opacity=".75"/>
           <polygon points="${P(top)}" fill="#e7c9a0"/>
           <polygon points="${P(top.map(([x, y]) => [cx + (x - cx) * 0.96, cy + (y - cy) * 0.82 - 6]))}" fill="#f0d6b0"/>
-          <path d="M ${cx - rx + 47} ${cy + 4} Q ${cx - 80} ${cy - 10} ${cx + 30} ${cy + 6}" stroke="#8fd0e0" stroke-width="9" fill="none" stroke-linecap="round" opacity=".9"/>
           ${trees}
         </g>
       </svg>
-      <div class="cap"><b>Your shelf island</b><span>${any ? "Each tree grows with your sure-and-right rate." : "Answer questions to grow a tree for each system."}</span></div>
+      <div class="cap"><b>Your shelf island</b><span>${any ? "Each tree grows with your sure-and-right rate. Tap one." : "Answer questions to grow a tree for each system."}</span></div>
     </div>
     <div class="legend-row">${legend}</div>`;
   }
@@ -236,6 +301,28 @@
       </div>`;
   }
 
+  // ---------- listen mode (for chores / commute) ----------
+  function topicScript(t) {
+    const clean = (s) => String(s).replace(/→/g, ", then ").replace(/↑/g, " high ").replace(/↓/g, " low ").replace(/≥/g, " at least ").replace(/≤/g, " at most ").replace(/[<]/g, " under ").replace(/[>]/g, " over ").replace(/±/g, " with or without ").replace(/\s+/g, " ");
+    const parts = [t.title + ".", t.one, "The mechanism."].concat(t.mech, ["Management."], t.ladder.map((l, i) => "Step " + (i + 1) + ". " + l.step + (l.if ? ". " + l.if : "")), ["Traps."], t.traps, (t.pearls || []));
+    t.checks.forEach((c) => { parts.push("Question. " + c.q); parts.push("PAUSE"); parts.push("Answer. " + c.a); });
+    return parts.map(clean);
+  }
+  function stopSpeech() { if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+  function speak(parts, done) {
+    stopSpeech();
+    let i = 0;
+    const next = () => {
+      if (i >= parts.length) { done && done(); return; }
+      const p = parts[i++];
+      if (p === "PAUSE") { setTimeout(next, 3500); return; }
+      const u = new SpeechSynthesisUtterance(p); u.rate = S.settings.rate || 1; u.lang = "en-US";
+      u.onend = next; u.onerror = () => done && done();
+      speechSynthesis.speak(u);
+    };
+    next();
+  }
+
   function renderMyths() {
     view.innerHTML = `
       <button class="back" onclick="location.hash='guide'">← Guide</button>
@@ -244,6 +331,7 @@
       ${(window.MISCONCEPTIONS || []).map(([w, r]) => `<details class="check"><summary><s>${esc(w)}</s></summary>${esc(r)}</details>`).join("")}`;
   }
   function renderTopic(id) {
+    stopSpeech();
     if (id === "ladder") return renderLadder();
     if (id === "myths") return renderMyths();
     const t = topicById(id);
@@ -256,6 +344,7 @@
       <div class="kicker muted small" style="--sys:var(--s-${t.system});display:flex;gap:6px;align-items:center"><span class="dot"></span>${esc(sysName(t.system))} · ${esc(t.ch)}</div>
       <h1>${esc(t.title)}</h1>
       <div class="pearl"><b>${esc(t.one)}</b></div>
+      ${"speechSynthesis" in window ? `<div class="btn-row" style="margin-top:8px"><button class="btn ghost sm" id="listen">▶ Listen</button><button class="btn ghost sm" id="rate">${S.settings.rate}×</button></div>` : ""}
 
       <div class="section"><div class="label">Mechanism — the why</div>
         <ul class="tight">${t.mech.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>
@@ -281,7 +370,15 @@
         ${qs.length ? `<button class="btn" id="tq">Quiz this topic (${qs.length})</button>` : ""}
         ${looks.length ? `<button class="btn ghost" id="tl">Related look-alikes</button>` : ""}
       </div>`;
-    $("#gback").onclick = () => location.hash = "guide";
+    $("#gback").onclick = () => { stopSpeech(); location.hash = "guide"; };
+    if ($("#listen")) {
+      $("#listen").onclick = () => {
+        if (speechSynthesis.speaking) { stopSpeech(); $("#listen").textContent = "▶ Listen"; return; }
+        speak(topicScript(t), () => { if ($("#listen")) $("#listen").textContent = "▶ Listen"; });
+        $("#listen").textContent = "■ Stop";
+      };
+      $("#rate").onclick = () => { const r = [1, 1.25, 1.5, 0.85]; S.settings.rate = r[(r.indexOf(S.settings.rate) + 1) % r.length]; save(); $("#rate").textContent = S.settings.rate + "×"; };
+    }
     document.querySelectorAll("[data-mark]").forEach((b) => b.onclick = () => {
       S.topics[t.id] = { status: b.dataset.mark, ts: now() }; save(); renderTopic(id);
       toast(b.dataset.mark === "got" ? "Marked solid" : "Added to your weak list");
@@ -430,6 +527,7 @@
     if (qMode === "missed") list = list.filter((q) => { const a = lastAttempt(q.id); return a && (!a.ok || a.conf !== "sure"); });
     if (qMode === "unseen") list = list.filter((q) => !lastAttempt(q.id));
     if (qMode === "nbme") list = list.filter((q) => q.nbme);
+    if (qMode === "hard") list = list.filter((q) => q.hard);
     if (qMode === "weak") {
       const weakSys = systemStats().filter((s) => s.n >= 1 && s.acc < 70).map((s) => s.id);
       const shakyTopics = Object.keys(S.topics).filter((k) => S.topics[k].status === "shaky");
@@ -438,12 +536,27 @@
     return list;
   }
   function renderQuizHome() {
+    if (recall && recall.i < recall.ids.length) return renderCard();
     if (session && session.i < session.ids.length) return renderQ();
-    const modes = [["all", "Mixed"], ["nbme", "From my NBME misses"], ["due", "Due for review"], ["weak", "My weak areas"], ["missed", "Missed / unsure before"], ["unseen", "Unseen"]];
+    const modes = [["all", "Mixed"], ["hard", "Hard (two-step)"], ["nbme", "From my NBME misses"], ["due", "Due for review"], ["weak", "My weak areas"], ["missed", "Missed / unsure before"], ["unseen", "Unseen"]];
     const p = pool();
+    const lastExam = S.exams[S.exams.length - 1];
     view.innerHTML = `
       <h1>Quiz</h1>
-      <p class="sub">One at a time, NBME style. Name the dx before you look at the options, then commit with a confidence level. Every option gets explained.</p>
+      <div class="duo">
+        <div class="card tap" id="goExam" style="--sys:var(--s-endo)">
+          <div class="kicker"><span class="dot"></span>Exam pace</div>
+          <div class="title">Timed block</div>
+          <div class="small muted">20 Qs · 90 s each · answers at the end${lastExam ? ` · last ${pct(lastExam.ok, lastExam.n)}%` : ""}</div>
+        </div>
+        <div class="card tap" id="goRecall" style="--sys:var(--s-periop)">
+          <div class="kicker"><span class="dot"></span>Recall</div>
+          <div class="title">Rapid flashcards</div>
+          <div class="small muted">${deck().length} cards · ${dueCards().length} due</div>
+        </div>
+      </div>
+      <h2>Tutor mode</h2>
+      <p class="sub">One at a time. Name the dx before you look at the options, then commit with a confidence level. Every option gets explained.</p>
       <div class="label small muted" style="font-weight:700">MODE</div>
       <div class="chips">${modes.map(([k, n]) => `<button class="chip" data-mode="${k}" aria-pressed="${qMode === k}">${n}</button>`).join("")}</div>
       <div class="label small muted" style="font-weight:700">SYSTEMS (none = all)</div>
@@ -458,8 +571,11 @@
     document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { qMode = b.dataset.mode; renderQuizHome(); });
     document.querySelectorAll("[data-count]").forEach((b) => b.onclick = () => { qCount = +b.dataset.count; renderQuizHome(); });
     $("#qstart").onclick = () => { const ids = shuffle(p).map((q) => q.id); startQuiz(qCount ? ids.slice(0, qCount) : ids); };
+    $("#goExam").onclick = () => { const ids = shuffle(pool().length >= 20 ? pool() : QUESTIONS).map((q) => q.id); startExam(ids.slice(0, 20)); };
+    $("#goRecall").onclick = () => { const due = dueCards().map((c) => c.id); startRecall(due.length ? shuffle(due).slice(0, 25) : shuffle(deck().map((c) => c.id)).slice(0, 20)); };
   }
   function startQuiz(ids) {
+    recall = null; clearInterval(tick);
     session = { ids, i: 0, res: [] };
     if (location.hash !== "#quiz") location.hash = "quiz"; else renderQ();
   }
@@ -469,23 +585,40 @@
     session.order = { qid: q.id, idx: order };
     let picked = null;
     view.innerHTML = `
-      <div class="row small muted"><span>Q ${session.i + 1} / ${session.ids.length} · ${esc(sysName(q.system))}</span><span class="spacer"></span><button class="back" id="qquit">End</button></div>
+      <div class="row small muted"><span>Q ${session.i + 1} / ${session.ids.length}${session.exam ? "" : " · " + esc(sysName(q.system))}</span><span class="spacer"></span>${session.exam ? `<span class="clock" id="clock"></span>` : ""}<button class="back" id="qquit">${session.exam ? "Submit block" : "End"}</button></div>
       <div class="progress"><div style="width:${pct(session.i, session.ids.length)}%"></div></div>
-      ${q.nbme ? `<div class="small muted" style="margin-bottom:4px">Built from your NBME ${esc(q.nbme)} — new vignette, same trap.</div>` : ""}
+      ${q.nbme && !session.exam ? `<div class="small muted" style="margin-bottom:4px">Built from your NBME ${esc(q.nbme)} — new vignette, same trap.</div>` : ""}
       <div class="card" style="--sys:var(--s-${q.system})"><div class="stem">${esc(q.stem)}</div>
         <input class="dxbox" id="dx" placeholder="Dx is ___ , they're asking ___ (before the options)">
         <div class="opts" id="opts">${order.map((oi, k) => `<button class="opt" data-oi="${oi}"><span class="l">${"ABCDEFG"[k]}.</span>${esc(q.options[oi].t)}</button>`).join("")}</div>
         <div id="confWrap"></div>
         <div id="after"></div>
       </div>`;
-    $("#qquit").onclick = () => finishQuiz();
+    $("#qquit").onclick = () => session.exam ? finishExam() : finishQuiz();
+    if (session.exam) {
+      const prev = session.picks[q.id];
+      if (prev) document.querySelectorAll(".opt").forEach((x) => x.classList.toggle("sel", +x.dataset.oi === prev.oi));
+      $("#after").innerHTML = `<div class="btn-row">${session.i > 0 ? `<button class="btn ghost" id="xprev">Back</button>` : ""}<button class="btn" id="xnext">${session.i + 1 < session.ids.length ? "Next" : "Submit block"}</button><button class="btn ghost" id="xflag">${session.flags.has(q.id) ? "Flagged" : "Flag"}</button></div>`;
+      $("#xnext").onclick = () => { session.i + 1 < session.ids.length ? (session.i++, renderQ()) : finishExam(); };
+      if ($("#xprev")) $("#xprev").onclick = () => { session.i--; renderQ(); };
+      $("#xflag").onclick = () => { session.flags.has(q.id) ? session.flags.delete(q.id) : session.flags.add(q.id); $("#xflag").textContent = session.flags.has(q.id) ? "Flagged" : "Flag"; };
+      updateClock();
+    }
     document.querySelectorAll(".opt").forEach((b) => b.onclick = () => {
       if (b.disabled) return;
       picked = +b.dataset.oi;
       document.querySelectorAll(".opt").forEach((x) => x.classList.toggle("sel", x === b));
-      $("#confWrap").innerHTML = `<div class="small muted" style="margin-top:12px">Lock it in — how sure?</div>
+      const prevConf = session.exam && session.picks[q.id] && session.picks[q.id].oi === picked ? session.picks[q.id].conf : null;
+      $("#confWrap").innerHTML = `<div class="small muted" style="margin-top:12px">${session.exam ? "How sure?" : "Lock it in — how sure?"}</div>
         <div class="conf"><button class="btn" data-conf="sure">Sure</button><button class="btn" data-conf="5050">Down to 2</button><button class="btn" data-conf="guess">Guess</button></div>`;
-      document.querySelectorAll("[data-conf]").forEach((c) => c.onclick = () => submit(q, picked, c.dataset.conf));
+      document.querySelectorAll("[data-conf]").forEach((c) => {
+        if (prevConf === c.dataset.conf) c.classList.add("on");
+        c.onclick = () => {
+          if (!session.exam) return submit(q, picked, c.dataset.conf);
+          session.picks[q.id] = { oi: picked, conf: c.dataset.conf };
+          document.querySelectorAll("[data-conf]").forEach((x) => x.classList.toggle("on", x === c));
+        };
+      });
     });
   }
   function submit(q, picked, conf) {
@@ -493,7 +626,7 @@
     const dx = $("#dx").value.trim();
     S.attempts.push({ qid: q.id, ok, conf, dx, ts: now() });
     S.srs[q.id] = schedule(S.srs[q.id], ok, conf);
-    save();
+    bump("q"); save();
     session.res.push({ qid: q.id, ok, conf });
     $("#confWrap").innerHTML = "";
     $("#dx").disabled = true;
@@ -522,7 +655,104 @@
     if ($("#qtopic")) $("#qtopic").onclick = () => { location.hash = "guide/" + q.topic; };
     $("#after").scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
+  // ---------- timed exam block ----------
+  let tick = null;
+  const SECS = 90;
+  function startExam(ids) {
+    recall = null;
+    session = { ids, i: 0, res: [], exam: true, picks: {}, flags: new Set(), start: now(), limit: ids.length * SECS * 1000 };
+    clearInterval(tick); tick = setInterval(updateClock, 1000);
+    if (location.hash !== "#quiz") location.hash = "quiz"; else renderQ();
+  }
+  function updateClock() {
+    if (!session || !session.exam) { clearInterval(tick); return; }
+    const left = session.limit - (now() - session.start);
+    const el = $("#clock"); if (el) { el.textContent = fmtClock(left); el.classList.toggle("low", left < 5 * 60000); }
+    if (left <= 0) finishExam(true);
+  }
+  function finishExam(timedOut) {
+    clearInterval(tick);
+    const s = session; if (!s || !s.exam) return;
+    const res = s.ids.map((id) => {
+      const q = qById(id), p = s.picks[id];
+      if (!p) return { q, omit: true, ok: false };
+      const ok = p.oi === q.a;
+      S.attempts.push({ qid: id, ok, conf: p.conf || "guess", dx: "", ts: now(), exam: true });
+      S.srs[id] = schedule(S.srs[id], ok, p.conf || "guess"); bump("q");
+      return { q, ok, conf: p.conf || "guess", oi: p.oi };
+    });
+    const ok = res.filter((r) => r.ok).length, omit = res.filter((r) => r.omit).length;
+    const secs = Math.round((now() - s.start) / 1000);
+    S.exams.push({ ts: now(), n: res.length, ok, omit, secs }); save();
+    session = null;
+    const byConf = ["sure", "5050", "guess"].map((c) => { const r = res.filter((x) => x.conf === c); return [c, r.length, r.filter((x) => x.ok).length]; });
+    view.innerHTML = `
+      <h1>${timedOut ? "Time's up" : "Block submitted"}</h1>
+      <div class="stat-grid">
+        <div class="stat"><div class="n">${pct(ok, res.length)}%</div><div class="k">Correct (${ok}/${res.length})</div></div>
+        <div class="stat"><div class="n">${omit}</div><div class="k">Left blank</div></div>
+        <div class="stat"><div class="n">${fmtClock(secs * 1000)}</div><div class="k">Used of ${fmtClock(s.limit)}</div></div>
+      </div>
+      <div class="card"><table class="cmp"><thead><tr><th>You marked</th><th>Qs</th><th>Right</th></tr></thead><tbody>
+        ${byConf.map(([c, n, r]) => `<tr><td>${c === "sure" ? "Sure" : c === "5050" ? "Down to 2" : "Guess"}</td><td>${n}</td><td>${n ? r + " (" + pct(r, n) + "%)" : "—"}</td></tr>`).join("")}
+      </tbody></table></div>
+      <h2>Review</h2>
+      ${res.map((r, i) => {
+        const q = r.q;
+        return `<details class="check rev ${r.ok ? "ok" : "bad"}"><summary><span class="badge ${r.ok ? "ok" : r.omit ? "warn" : "bad"}">${r.ok ? "Right" : r.omit ? "Blank" : "Wrong"}</span> Q${i + 1} · ${esc(sysName(q.system))}${s.flags.has(q.id) ? " · flagged" : ""}</summary>
+          <p class="stem small">${esc(q.stem)}</p>
+          ${q.options.map((o, oi) => `<div class="opt small ${oi === q.a ? "right" : oi === r.oi ? "wrong" : ""}" style="cursor:default"><b>${esc(o.t)}</b><span class="why">${esc(o.why)}</span></div>`).join("")}
+          <div class="pearl small"><b>Takeaway:</b> ${esc(q.takeaway)}</div>
+        </details>`;
+      }).join("")}
+      <div class="btn-row"><button class="btn" onclick="location.hash='quiz'">Back to Quiz</button></div>`;
+    renderCountdown();
+  }
+
+  // ---------- rapid recall ----------
+  let recall = null;
+  function startRecall(ids) {
+    if (!ids.length) return toast("No cards due.");
+    session = null; clearInterval(tick);
+    recall = { ids, i: 0, got: 0 };
+    if (location.hash !== "#quiz") location.hash = "quiz"; else renderCard();
+  }
+  function renderCard() {
+    const c = cardById(recall.ids[recall.i]);
+    if (!c) { recall.i++; return recall.i < recall.ids.length ? renderCard() : finishRecall(); }
+    view.innerHTML = `
+      <div class="row small muted"><span>Card ${recall.i + 1} / ${recall.ids.length}</span><span class="spacer"></span><button class="back" id="rquit">End</button></div>
+      <div class="progress"><div style="width:${pct(recall.i, recall.ids.length)}%"></div></div>
+      <div class="card flash" style="--sys:var(--s-${c.system || "trauma"})">
+        <div class="kicker"><span class="dot"></span>${esc(c.kind)}</div>
+        <div class="front">${c.myth ? `<s>${esc(c.front)}</s>` : esc(c.front)}</div>
+        <div id="back" class="back-face" hidden>${esc(c.back)}</div>
+        <div class="btn-row" id="rbtns"><button class="btn" id="reveal">Say it, then show</button></div>
+      </div>`;
+    $("#rquit").onclick = finishRecall;
+    $("#reveal").onclick = () => {
+      $("#back").hidden = false;
+      $("#rbtns").innerHTML = `<button class="btn" data-r="1">Knew it</button><button class="btn ghost" data-r="0">Missed it</button>${c.topic ? `<button class="btn ghost sm" id="rtopic">Open topic</button>` : c.look ? `<button class="btn ghost sm" id="rtopic">Open table</button>` : ""}`;
+      document.querySelectorAll("[data-r]").forEach((b) => b.onclick = () => {
+        const ok = b.dataset.r === "1"; if (ok) recall.got++;
+        S.cards[c.id] = schedule(S.cards[c.id], ok, ok ? "sure" : "guess"); bump("c"); save();
+        recall.i++; recall.i < recall.ids.length ? renderCard() : finishRecall();
+      });
+      if ($("#rtopic")) $("#rtopic").onclick = () => { const r = recall; recall = null; location.hash = c.topic ? "guide/" + c.topic : "lookalikes/" + c.look; };
+    };
+  }
+  function finishRecall() {
+    const r = recall; recall = null;
+    const n = r ? r.i : 0;
+    view.innerHTML = `<h1>Recall done</h1>
+      <div class="stat-grid"><div class="stat"><div class="n">${n}</div><div class="k">Cards</div></div><div class="stat"><div class="n">${r ? r.got : 0}</div><div class="k">Knew it</div></div><div class="stat"><div class="n">${dueCards().length}</div><div class="k">Still due</div></div></div>
+      <p class="sub" style="margin-top:12px">Missed cards come back tomorrow. Known ones space out to 3, 7, 14, then 30 days.</p>
+      <div class="btn-row"><button class="btn" onclick="location.hash='quiz'">Back to Quiz</button></div>`;
+    renderCountdown();
+  }
+
   function finishQuiz() {
+    if (session && session.exam) return finishExam();
     const r = session ? session.res : [];
     session = null;
     const ok = r.filter((x) => x.ok).length, fragile = r.filter((x) => x.ok && x.conf !== "sure").length;
@@ -588,6 +818,9 @@
         <div class="stat"><div class="n">${pct(ok - fragile, at.length)}%</div><div class="k">Solid (sure + right)</div></div>
       </div>
 
+      ${calibration()}
+      ${S.exams.length ? `<h2>Timed blocks</h2>${S.exams.slice(-6).reverse().map((e) => `<div class="bar"><span class="name">${new Date(e.ts).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · ${e.n} Qs${e.omit ? `, ${e.omit} blank` : ""}</span><span class="track"><span class="fill" style="display:block;width:${pct(e.ok, e.n)}%"></span></span><span class="pct">${pct(e.ok, e.n)}%</span></div>`).join("")}` : ""}
+
       <h2>NBME history</h2>
       ${(window.NBME_HISTORY || []).map((n) => `<div class="card">
         <div class="row"><span class="title">${esc(n.form)}</span><span class="spacer"></span>${n.score ? `<span class="badge ok">${esc(n.score)}</span>` : ""}</div>
@@ -608,8 +841,9 @@
 
       <h2>Due today (${dueQ.length + dueM.length})</h2>
       ${dueQ.length ? `<div class="card row"><span>${dueQ.length} question${dueQ.length > 1 ? "s" : ""} due</span><span class="spacer"></span><button class="btn sm" id="doDue">Review now</button></div>` : ""}
+      ${dueCards().length ? `<div class="card row"><span>${dueCards().length} recall card${dueCards().length > 1 ? "s" : ""} due</span><span class="spacer"></span><button class="btn sm" id="doCards">Flip through</button></div>` : ""}
       ${dueM.map((m) => missCard(m, true)).join("")}
-      ${!dueQ.length && !dueM.length ? `<div class="empty">Nothing due. Do a new block or log your UWorld/NBME misses below.</div>` : ""}
+      ${!dueQ.length && !dueM.length && !dueCards().length ? `<div class="empty">Nothing due. Do a new block or log your UWorld/NBME misses below.</div>` : ""}
 
       <h2>By system (this site)</h2>
       ${stats.length ? stats.map((s) => `<div class="bar"><span class="name">${esc(s.name)}</span><span class="track"><span class="fill" style="display:block;width:${s.solid}%"></span></span><span class="pct">${s.solid}% solid</span></div>`).join("") + `<p class="small muted">"Solid" = right AND sure. Sorted worst first.</p>` : `<div class="empty">Answer some questions to see this.</div>`}
@@ -658,6 +892,7 @@
     };
     $("#shelf").onchange = (e) => { S.settings.shelfDate = e.target.value; save(); renderCountdown(); };
     if ($("#doDue")) $("#doDue").onclick = () => startQuiz(shuffle(dueQ).map((q) => q.id));
+    if ($("#doCards")) $("#doCards").onclick = () => startRecall(shuffle(dueCards().map((c) => c.id)));
     document.querySelectorAll("[data-topic]").forEach((c) => c.onclick = () => location.hash = "guide/" + c.dataset.topic);
     $("#madd").onclick = () => {
       const topic = $("#mtopic").value.trim();
@@ -695,6 +930,22 @@
       f.text().then((t) => { S = Object.assign(blank(), JSON.parse(t)); save(); toast("Imported"); renderWeak(); }).catch(() => toast("That file didn't parse."));
     };
     $("#rst").onclick = (e) => { if (armed(e.currentTarget, "Tap again to erase everything")) { S = blank(); save(); renderWeak(); } };
+  }
+  // How well your confidence predicts being right — the down-to-two problem in one table.
+  function calibration() {
+    const rows = [["sure", "Sure"], ["5050", "Down to 2"], ["guess", "Guess"]].map(([k, n]) => {
+      const r = S.attempts.filter((x) => x.conf === k); return [n, r.length, r.filter((x) => x.ok).length];
+    });
+    if (rows.reduce((s, r) => s + r[1], 0) < 5) return "";
+    const sure = rows[0], two = rows[1];
+    let verdict = "";
+    if (sure[1] >= 5 && pct(sure[2], sure[1]) < 85) verdict = "Your 'sure' answers are wrong too often. Slow down on those: check the stem explains every finding.";
+    else if (two[1] >= 5 && pct(two[2], two[1]) < 60) verdict = "Down-to-two is still leaking points. Before choosing, name the one word in the stem that kills the other option.";
+    else if (two[1] >= 5) verdict = "Down-to-two is above 60%. Keep naming the separator; it's working.";
+    return `<h2>Confidence check</h2>
+      <div class="card"><table class="cmp"><thead><tr><th>You marked</th><th>Qs</th><th>Right</th></tr></thead><tbody>
+      ${rows.map(([n, q, r]) => `<tr><td>${n}</td><td>${q}</td><td>${q ? r + " (" + pct(r, q) + "%)" : "—"}</td></tr>`).join("")}</tbody></table>
+      ${verdict ? `<p class="small" style="margin-top:8px">${esc(verdict)}</p>` : ""}</div>`;
   }
   function missCard(m, isDueCard) {
     const d = new Date(m.due);
