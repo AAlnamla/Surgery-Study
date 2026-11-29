@@ -10,6 +10,7 @@
     topics: {},            // topicId -> {status: 'got'|'shaky', ts}
     misses: [],            // manual miss log
     images: [],            // user images {id, dx, system, look, src}
+    nbmes: [],             // user-logged NBME scores
     settings: { shelfDate: "" }
   });
   let S;
@@ -124,10 +125,16 @@
         <div class="title">The management ladder</div>
         <div class="one">Least invasive that <b>works</b> — and when to climb.</div>
       </div>
+      <div class="card tap" id="mythCard">
+        <div class="kicker">From your NBME reviews</div>
+        <div class="title">Things you said that were wrong — fixed</div>
+        <div class="one">${(window.MISCONCEPTIONS || []).length} misconceptions, one line each.</div>
+      </div>
       <input class="search" id="gsearch" placeholder="Search topics (e.g. HIT, volvulus, Parkland)" value="${esc(guideQ)}">
       <div id="gchips"></div>
       <div id="glist"></div>`;
     $("#ladderCard").onclick = () => { location.hash = "guide/ladder"; };
+    $("#mythCard").onclick = () => { location.hash = "guide/myths"; };
     const draw = () => {
       $("#gchips").innerHTML = ""; $("#gchips").appendChild(chips(guideSys, (id) => { guideSys = id; draw(); }));
       const q = guideQ.toLowerCase();
@@ -161,8 +168,16 @@
       </div>`;
   }
 
+  function renderMyths() {
+    view.innerHTML = `
+      <button class="back" onclick="location.hash='guide'">← Guide</button>
+      <h1>Misconceptions — fixed</h1>
+      <p class="sub">Things you said out loud during NBME reviews. Cover the right side and say the correct version.</p>
+      ${(window.MISCONCEPTIONS || []).map(([w, r]) => `<details class="check"><summary><s>${esc(w)}</s></summary>${esc(r)}</details>`).join("")}`;
+  }
   function renderTopic(id) {
     if (id === "ladder") return renderLadder();
+    if (id === "myths") return renderMyths();
     const t = topicById(id);
     if (!t) return renderGuide();
     const st = S.topics[t.id];
@@ -346,6 +361,7 @@
     if (qMode === "due") list = list.filter((q) => isDue(S.srs[q.id]));
     if (qMode === "missed") list = list.filter((q) => { const a = lastAttempt(q.id); return a && (!a.ok || a.conf !== "sure"); });
     if (qMode === "unseen") list = list.filter((q) => !lastAttempt(q.id));
+    if (qMode === "nbme") list = list.filter((q) => q.nbme);
     if (qMode === "weak") {
       const weakSys = systemStats().filter((s) => s.n >= 1 && s.acc < 70).map((s) => s.id);
       const shakyTopics = Object.keys(S.topics).filter((k) => S.topics[k].status === "shaky");
@@ -355,7 +371,7 @@
   }
   function renderQuizHome() {
     if (session && session.i < session.ids.length) return renderQ();
-    const modes = [["all", "Mixed"], ["due", "Due for review"], ["weak", "My weak areas"], ["missed", "Missed / unsure before"], ["unseen", "Unseen"]];
+    const modes = [["all", "Mixed"], ["nbme", "From my NBME misses"], ["due", "Due for review"], ["weak", "My weak areas"], ["missed", "Missed / unsure before"], ["unseen", "Unseen"]];
     const p = pool();
     view.innerHTML = `
       <h1>Quiz</h1>
@@ -387,6 +403,7 @@
     view.innerHTML = `
       <div class="row small muted"><span>Q ${session.i + 1} / ${session.ids.length} · ${esc(sysName(q.system))}</span><span class="spacer"></span><button class="back" id="qquit">End</button></div>
       <div class="progress"><div style="width:${pct(session.i, session.ids.length)}%"></div></div>
+      ${q.nbme ? `<div class="small muted" style="margin-bottom:4px">Built from your NBME ${esc(q.nbme)} — new vignette, same trap.</div>` : ""}
       <div class="card"><div class="stem">${esc(q.stem)}</div>
         <input class="dxbox" id="dx" placeholder="Dx is ___ , they're asking ___ (before the options)">
         <div class="opts" id="opts">${order.map((oi, k) => `<button class="opt" data-oi="${oi}"><span class="l">${"ABCDEFG"[k]}.</span>${esc(q.options[oi].t)}</button>`).join("")}</div>
@@ -503,6 +520,24 @@
         <div class="stat"><div class="n">${pct(ok - fragile, at.length)}%</div><div class="k">Solid (sure + right)</div></div>
       </div>
 
+      <h2>NBME history</h2>
+      ${(window.NBME_HISTORY || []).map((n) => `<div class="card">
+        <div class="row"><span class="title">${esc(n.form)}</span><span class="spacer"></span>${n.score ? `<span class="badge ok">${esc(n.score)}</span>` : ""}</div>
+        <div class="small muted">${esc(n.date)}</div>
+        <p class="small">${esc(n.note)}</p>
+        ${n.calib ? `<table class="cmp"><thead><tr><th>Your mark</th><th>Qs</th><th>Right</th></tr></thead><tbody>${n.calib.map(([k, q, r]) => `<tr><td>${esc(k)}</td><td>${q}</td><td>${r} (${pct(r, q)}%)</td></tr>`).join("")}</tbody></table>
+        <p class="small muted">"Sure" = always right. Points leak on the 50s → on every 50, write the one finding you're choosing on.</p>` : ""}
+      </div>`).join("")}
+      <div class="btn-row"><button class="btn ghost sm" id="addNbme">+ Log a new NBME</button></div>
+      <div id="nbmeForm"></div>
+      ${(S.nbmes || []).map((n) => `<div class="card row"><span><b>${esc(n.form)}</b> · ${esc(n.date)}</span><span class="spacer"></span><span class="badge ok">${esc(n.score)}</span></div>`).join("")}
+
+      <h2>Red flags across your NBMEs</h2>
+      ${(window.RED_FLAGS || []).map((f) => `<div class="card">
+        <div class="row"><span class="title">${esc(f.name)}</span><span class="spacer"></span><span class="badge ${/both|Form/.test(f.level) ? "bad" : "ok"}">${esc(f.level)}</span></div>
+        <div class="row small" style="margin-top:6px">${f.topics.map((t) => topicById(t) ? `<button class="btn ghost sm" data-topic="${t}">${esc(topicById(t).title)}</button>` : "").join("")}</div>
+      </div>`).join("")}
+
       <h2>Due today (${dueQ.length + dueM.length})</h2>
       ${dueQ.length ? `<div class="card row"><span>${dueQ.length} question${dueQ.length > 1 ? "s" : ""} due</span><span class="spacer"></span><button class="btn sm" id="doDue">Review now</button></div>` : ""}
       ${dueM.map((m) => missCard(m, true)).join("")}
@@ -542,6 +577,17 @@
         <div class="btn-row"><button class="btn sm" id="pasteImp">Restore</button></div></details>
       <p class="small muted">Saved in this browser only. Export (downloads a file and copies it) to move it to another device.</p>`;
 
+    $("#addNbme").onclick = () => {
+      $("#nbmeForm").innerHTML = `<div class="card form">
+        <label>Form</label><input id="nf" placeholder="Surgery Form 8">
+        <label>Score</label><input id="ns" placeholder="44/50">
+        <div class="btn-row"><button class="btn sm" id="nsave">Save</button></div></div>`;
+      $("#nsave").onclick = () => {
+        if (!$("#nf").value.trim()) return toast("Name the form.");
+        S.nbmes = (S.nbmes || []).concat({ form: $("#nf").value.trim(), score: $("#ns").value.trim(), date: new Date().toISOString().slice(0, 10) });
+        save(); renderWeak();
+      };
+    };
     $("#shelf").onchange = (e) => { S.settings.shelfDate = e.target.value; save(); renderCountdown(); };
     if ($("#doDue")) $("#doDue").onclick = () => startQuiz(shuffle(dueQ).map((q) => q.id));
     document.querySelectorAll("[data-topic]").forEach((c) => c.onclick = () => location.hash = "guide/" + c.dataset.topic);

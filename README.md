@@ -7,7 +7,7 @@ Phone-first study site for the surgery shelf. Static HTML/JS: no build step, no 
 - **Atlas**: real images (open-licence, from Wikimedia Commons) with the exact features to look for. Has a *Test me* mode, and you can add your own screenshots, which are stored on your device only.
 - **Look-alikes**: side-by-side comparison tables, each ending with the single feature that separates the options.
 - **Quiz**: NBME-style questions, one at a time. You name the dx first, then commit with a confidence level (sure / down to 2 / guess). Every option is explained afterwards.
-- **My weakness**: accuracy by system, a "why you miss" tally, spaced-repetition review queue, a miss log for UWorld/NBME/Amboss, the shelf-date countdown, and export/import.
+- **My weakness**: NBME history with confidence calibration, red flags across NBMEs linked to topics, accuracy by system, a "why you miss" tally, spaced-repetition review queue, a miss log for UWorld/NBME/Amboss, the shelf-date countdown, and export/import.
 
 Progress is saved in `localStorage`. Use **Export backup** to move it between devices.
 
@@ -17,6 +17,7 @@ Everything lives in `data/`:
 - `questions.js`: `QUESTIONS` (`a` = index of the correct option; options are shuffled when shown)
 - `lookalikes.js`: `LOOKALIKES`
 - `atlas.js`: `ATLAS` (`file` = Wikimedia Commons filename)
+- `nbme.js`: content built from your NBME reviews (topics, look-alikes, questions tagged `nbme`, misconceptions, red flags)
 
 ## Run locally
 `python3 -m http.server` → open http://localhost:8000

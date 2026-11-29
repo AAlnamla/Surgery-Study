@@ -13,7 +13,7 @@ window.SYSTEMS = [
   { id: "ortho", name: "Ortho" },
   { id: "endo", name: "Endocrine & Breast" },
   { id: "peds", name: "Peds surgery" },
-  { id: "uro", name: "Urology & Hernia" }
+  { id: "uro", name: "Uro, Hernia & Ethics" }
 ];
 
 window.LADDER_RULE = [
