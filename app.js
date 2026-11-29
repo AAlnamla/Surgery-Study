@@ -205,7 +205,7 @@
         <ellipse cx="${x}" cy="${y + 1}" rx="${(w * 0.8).toFixed(1)}" ry="${(4 * k).toFixed(1)}" fill="#000" opacity=".15"/>
       </g>`;
     }).join("");
-    const legend = SYSTEMS.map((s) => `<span><i style="background:var(--s-${s.id})"></i>${esc(s.name.split(" ")[0])}</span>`).join("");
+    const legend = SYSTEMS.map((s) => `<span><i style="background:var(--s-${s.id})"></i>${esc(s.name.split(/[ ,/]/)[0])}</span>`).join("");
     const any = stats.some((s) => s.n);
     return `<div class="scene" role="img" aria-label="Island with one tree per system; trees grow as your sure-and-right rate rises">
       <svg viewBox="100 40 600 420" preserveAspectRatio="xMidYMax meet">
