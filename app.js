@@ -30,6 +30,23 @@
     catch (e) { toast("Storage full — remove some of your images."); }
   }
   load();
+  // Pull misses from UWorld blocks (data/uworld.js) into the miss log, once per device.
+  (function importUW() {
+    S.uwImported = S.uwImported || [];
+    let added = 0;
+    (window.UWORLD_BLOCKS || []).forEach((b) => {
+      if (S.uwImported.includes(b.id)) return;
+      b.items.forEach(([n, qid, uwsys, topic, others, secs, ok, sys]) => {
+        if (ok) return;
+        S.misses.push({ id: "uw" + qid + "-" + b.id, src: "UWorld", system: sys, topic, err: "untagged",
+          note: `UWorld #${qid} · ${others}% of others got it · you took ${secs}s`, uw: { qid, others, secs, topicId: (window.UW_TOPIC_MAP || {})[topic] },
+          ts: Date.now(), box: 1, due: new Date().setHours(0, 0, 0, 0), done: false });
+        added++;
+      });
+      S.uwImported.push(b.id);
+    });
+    if (added) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  })();
 
   // ---------- helpers ----------
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -772,7 +789,7 @@
   // =====================================================================
   // WEAKNESS
   // =====================================================================
-  const ERR = [["knowledge", "Didn't know it"], ["twoleft", "Down to two"], ["hijack", "Keyword hijack"], ["algo", "Wrong next step"], ["misread", "Misread stem"]];
+  const ERR = [["untagged", "Not tagged yet"], ["knowledge", "Didn't know it"], ["twoleft", "Down to two"], ["hijack", "Keyword hijack"], ["algo", "Wrong next step"], ["misread", "Misread stem"]];
   const errName = (k) => (ERR.find((e) => e[0] === k) || [k, k])[1];
   const UWORLD_BASELINE = [
     ["Cardiovascular", 35, 66], ["Gastrointestinal & Nutrition", 41, 166], ["Infectious Diseases", 41, 30],
@@ -864,6 +881,7 @@
       </div>
       ${S.misses.filter((m) => !m.done).length ? `<h3>Your miss log</h3>${S.misses.filter((m) => !m.done).slice().reverse().map((m) => missCard(m, false)).join("")}` : ""}
 
+      ${uworldBlocks()}
       <h2>UWorld baseline (28 Nov)</h2>
       <p class="small muted">Surgery: 44% overall, 10th percentile, 649/649 used. Worst systems by % correct:</p>
       ${UWORLD_BASELINE.map(([n, p, c]) => `<div class="bar"><span class="name">${esc(n)} <span class="muted">(${c})</span></span><span class="track"><span class="fill" style="display:block;width:${p}%"></span></span><span class="pct">${p}%</span></div>`).join("")}
@@ -911,6 +929,13 @@
       const m = S.misses.find((x) => x.id === b.dataset.mmiss);
       m.box = 1; m.due = today0() + DAY; save(); renderWeak();
     });
+    document.querySelectorAll("[data-mtag]").forEach((b) => b.onclick = () => {
+      const m = S.misses.find((x) => x.id === b.dataset.mtag); m.err = b.dataset.v; save(); renderWeak();
+    });
+    document.querySelectorAll("[data-msepsave]").forEach((b) => b.onclick = () => {
+      const v = document.querySelector(`[data-msep="${b.dataset.msepsave}"]`).value.trim(); if (!v) return toast("Write the separator first.");
+      const m = S.misses.find((x) => x.id === b.dataset.msepsave); m.sep = v; save(); toast("Saved"); renderWeak();
+    });
     document.querySelectorAll("[data-mdel]").forEach((b) => b.onclick = () => {
       S.misses = S.misses.filter((x) => x.id !== b.dataset.mdel); save(); renderWeak();
     });
@@ -949,14 +974,42 @@
   }
   function missCard(m, isDueCard) {
     const d = new Date(m.due);
-    return `<div class="card">
-      <div class="row"><span class="kicker">${esc(m.src)} · ${esc(sysName(m.system))}</span><span class="spacer"></span><span class="badge bad">${esc(errName(m.err))}</span></div>
+    const tid = m.uw && m.uw.topicId && topicById(m.uw.topicId) ? m.uw.topicId : null;
+    const sep = m.sep || (m.uw ? "" : m.note);
+    return `<div class="card" style="--sys:var(--s-${m.system})">
+      <div class="row"><span class="kicker"><span class="dot"></span>${esc(m.src)} · ${esc(sysName(m.system))}</span><span class="spacer"></span><span class="badge ${m.err === "untagged" ? "warn" : "bad"}">${esc(errName(m.err))}</span></div>
       <div class="title">${esc(m.topic)}</div>
-      ${m.note ? (isDueCard ? `<details class="check"><summary>What was the separator? (say it, then tap)</summary>${esc(m.note)}</details>` : `<div class="small">${esc(m.note)}</div>`) : ""}
+      ${m.uw ? `<div class="small muted">${esc(m.note)}${m.uw.others >= 65 ? " · most people get this" : ""}${m.uw.secs < 60 ? " · rushed" : m.uw.secs > 300 ? " · time sink" : ""}</div>` : ""}
+      ${m.err === "untagged" ? `<div class="chips" style="padding-bottom:4px">${ERR.slice(1).map(([k, n]) => `<button class="chip" data-mtag="${m.id}" data-v="${k}">${n}</button>`).join("")}</div>` : ""}
+      ${sep ? (isDueCard ? `<details class="check"><summary>What was the separator? (say it, then tap)</summary>${esc(sep)}</details>` : `<div class="small">${esc(sep)}</div>`)
+            : `<div class="row" style="margin-top:6px"><input class="dxbox" style="margin:0;flex:1" data-msep="${m.id}" placeholder="The separator was… (after reading the explanation)"><button class="btn sm" data-msepsave="${m.id}">Save</button></div>`}
       <div class="row small" style="margin-top:6px">
         ${isDueCard ? `<button class="btn sm" data-mgot="${m.id}">Knew it</button><button class="btn ghost sm" data-mmiss="${m.id}">Still shaky</button>` : `<span class="muted">Next review ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>`}
+        ${tid ? `<button class="btn ghost sm" data-topic="${tid}">Review topic</button>` : ""}
         <span class="spacer"></span><button class="back" data-mdel="${m.id}">Delete</button>
       </div></div>`;
+  }
+
+  function uworldBlocks() {
+    const B = window.UWORLD_BLOCKS || [];
+    if (!B.length) return "";
+    return `<h2>UWorld blocks</h2>` + B.slice().reverse().map((b) => {
+      const it = b.items, ok = it.filter((x) => x[6]).length;
+      const secs = it.map((x) => x[5]).sort((x, y) => x - y), avg = secs[Math.floor(secs.length / 2)];
+      const othersAvg = Math.round(it.reduce((s, x) => s + x[4], 0) / it.length);
+      const miss = it.filter((x) => !x[6]);
+      const easy = miss.filter((x) => x[4] >= 65), rushed = miss.filter((x) => x[5] < 60), sink = it.filter((x) => x[5] > 300);
+      const bySys = {};
+      it.forEach((x) => { const k = x[7]; bySys[k] = bySys[k] || [0, 0]; bySys[k][0]++; if (x[6]) bySys[k][1]++; });
+      return `<div class="card">
+        <div class="row"><span class="title">${esc(b.label)}</span><span class="spacer"></span><span class="badge ${pct(ok, it.length) >= 60 ? "ok" : "bad"}">${ok}/${it.length} · ${pct(ok, it.length)}%</span></div>
+        <p class="small muted">Others averaged ${othersAvg}% on these questions. Your median was ${avg}s per question (exam pace is ~90s).</p>
+        ${Object.entries(bySys).sort((a, b) => a[1][1] / a[1][0] - b[1][1] / b[1][0]).map(([k, [n, r]]) => `<div class="bar"><span class="name">${esc(sysName(k))} <span class="muted">(${n})</span></span><span class="track"><span class="fill" style="display:block;width:${pct(r, n)}%"></span></span><span class="pct">${r}/${n}</span></div>`).join("")}
+        ${easy.length ? `<div class="trap small" style="margin-top:10px">Missed what most people got (≥65%): ${easy.map((x) => esc(x[3]) + " " + x[4] + "%").join(", ")}</div>` : ""}
+        ${rushed.length ? `<div class="pearl small">Missed in under a minute: ${rushed.map((x) => esc(x[3]) + " " + x[5] + "s").join(", ")}. Slow down on those.</div>` : ""}
+        ${sink.length ? `<div class="pearl small">Over 5 min: ${sink.map((x) => esc(x[3]) + " " + Math.round(x[5] / 60) + "m" + (x[6] ? "" : " ✗")).join(", ")}. Past ~2 min, pick and flag.</div>` : ""}
+      </div>`;
+    }).join("");
   }
 
   route();
