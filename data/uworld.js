@@ -3,6 +3,51 @@
 // Misses get added to your miss log automatically (once per device).
 window.UWORLD_BLOCKS = [
   {
+    id: "uw-2026-12-05", date: "2026-12-05", label: "Block · 5 Dec (40 Qs)",
+    items: [
+      [1, 15717, "Hematology & Oncology", "Rectus sheath hematoma", 46, 153, true, "periop"],
+      [2, 15656, "Pulmonary & Critical Care", "Fat embolism", 43, 311, false, "trauma"],
+      [3, 16061, "Pulmonary & Critical Care", "Healthcare-associated pneumonia", 67, 580, true, "periop"],
+      [4, 129550, "Social Sciences (Ethics)", "Organ donation", 86, 32, false, "uro"],
+      [5, 2749, "Infectious Diseases", "Necrotizing soft tissue infection", 69, 41, true, "endo"],
+      [6, 16089, "Nervous System", "Spinal cord injury", 58, 311, true, "trauma"],
+      [7, 17598, "Gastrointestinal & Nutrition", "Ascariasis", 74, 11, false, "lgi"],
+      [8, 3557, "Rheum/Ortho & Sports", "Clavicle fracture", 36, 11, false, "ortho"],
+      [9, 14083, "Gastrointestinal & Nutrition", "Inflammatory bowel disease", 64, 296, true, "lgi"],
+      [10, 16100, "Gastrointestinal & Nutrition", "Diverticular disease", 58, 101, false, "lgi"],
+      [11, 15697, "Renal, Urinary & Electrolytes", "Renal calculi", 45, 79, false, "uro"],
+      [12, 3227, "General Principles", "Spinal cord injury", 73, 123, true, "trauma"],
+      [13, 20268, "Cardiovascular System", "Endocarditis", 55, 120, true, "periop"],
+      [14, 17060, "Rheum/Ortho & Sports", "Knee dislocation", 46, 11, true, "ortho"],
+      [15, 19246, "Infectious Diseases", "Thermal burn", 44, 146, true, "trauma"],
+      [16, 115760, "Male Reproductive System", "Hydrocele", 81, 117, true, "uro"],
+      [17, 22147, "Renal, Urinary & Electrolytes", "Metabolic acidosis", 68, 232, false, "periop"],
+      [18, 6993, "Hematology & Oncology", "Heparin-induced thrombocytopenia", 60, 401, true, "periop"],
+      [19, 4494, "Cardiovascular System", "Peripheral vascular disease", 73, 299, true, "vascular"],
+      [20, 12533, "Cardiovascular System", "Cardiac tamponade", 62, 259, true, "trauma"],
+      [21, 20406, "Gastrointestinal & Nutrition", "Volvulus (peds)", 53, 114, true, "peds"],
+      [22, 21495, "Gastrointestinal & Nutrition", "Groin hernias", 79, 48, true, "uro"],
+      [23, 3866, "Renal, Urinary & Electrolytes", "Renal artery stenosis", 63, 32, true, "vascular"],
+      [24, 15710, "Gastrointestinal & Nutrition", "Hiatal hernia", 77, 27, false, "ugi"],
+      [25, 3398, "Poisoning & Environmental", "Thermal burn", 78, 61, true, "trauma"],
+      [26, 3608, "Hematology & Oncology", "Venous thromboembolism", 75, 193, false, "periop"],
+      [27, 16679, "Gastrointestinal & Nutrition", "Familial adenomatous polyposis", 56, 37, false, "lgi"],
+      [28, 16325, "Renal, Urinary & Electrolytes", "Renal vein thrombosis", 48, 176, false, "uro"],
+      [29, 16479, "Infectious Diseases", "Surgical wound infection", 79, 46, false, "periop"],
+      [30, 2850, "Ophthalmology", "Cataract", 61, 59, true, "eye"],
+      [31, 16332, "Renal, Urinary & Electrolytes", "Polycystic kidney disease", 69, 8, false, "uro"],
+      [32, 19907, "Rheum/Ortho & Sports", "Rotator cuff", 61, 11, true, "ortho"],
+      [33, 19891, "Nervous System", "Epidural abscess", 61, 44, true, "ortho"],
+      [34, 115741, "Rheum/Ortho & Sports", "Bone tumor", 59, 4, true, "ortho"],
+      [35, 20263, "Cardiovascular System", "Pericardial effusion", 54, 19, true, "periop"],
+      [36, 4813, "Gastrointestinal & Nutrition", "Gallstone disease", 77, 20, false, "hpb"],
+      [37, 2666, "Cardiovascular System", "Acute limb ischemia", 35, 18, false, "vascular"],
+      [38, 16413, "Gastrointestinal & Nutrition", "Inflammatory bowel disease", 46, 98, true, "lgi"],
+      [39, 16127, "Ear, Nose & Throat", "Head and neck cancer", 51, 17, false, "chest"],
+      [40, 17567, "Cardiovascular System", "Acute pericarditis", 55, 16, true, "periop"]
+    ]
+  },
+  {
     id: "uw-2026-12-02", date: "2026-12-02", label: "Block · 2 Dec (40 Qs)",
     items: [
       [1, 3224, "Pulmonary & Critical Care", "Acute respiratory failure", 65, 157, true, "periop"],
@@ -55,8 +100,20 @@ window.UW_TOPIC_MAP = {
   "Hyperprolactinemia": "uwgaps", "Lung nodule": "lung", "Mechanical valve": "uwgaps",
   "Perforated viscus": "perfpud", "Venous thromboembolism": "postoplung", "Thermal burn": "burns",
   "Liver abscess": "liver", "Clavicle fracture": "uwgaps", "Copper deficiency": "uwgaps",
-  "Gunshot injury": "pen", "Ascites": "uwgaps"
+  "Gunshot injury": "pen", "Ascites": "uwgaps",
+  "Fat embolism": "postoplung", "Organ donation": "ethics", "Ascariasis": "gaps2gi", "Diverticular disease": "diverticulitis",
+  "Renal calculi": "urology", "Metabolic acidosis": "acidbase", "Hiatal hernia": "gaps2gi", "Familial adenomatous polyposis": "gaps2gi",
+  "Renal vein thrombosis": "gaps2renal", "Surgical wound infection": "postopfever", "Polycystic kidney disease": "gaps2renal",
+  "Gallstone disease": "biliary", "Acute limb ischemia": "ali", "Head and neck cancer": "neck"
 };
+
+SYSTEMS.push({ id: "eye", name: "Eye" });
+
+// AMBOSS sessions (from your screenshots)
+window.AMBOSS_SESSIONS = [
+  { date: "2026-12-05", n: 69, ok: 54, epc: "+2.9%", recs: ["Cushing syndrome", "Infective endocarditis", "Lung cancer", "Asplenia", "Peptic ulcer disease", "Pituitary adenoma", "Complex regional pain syndrome"] },
+  { date: "2026-12-05", n: 23, ok: 17, epc: "−0.3%", recs: ["Ascites", "Burns", "Clavicle fracture", "Hepatocellular carcinoma"] }
+];
 
 // Short topic for the gaps this block exposed that the Guide didn't cover
 GUIDE.push({

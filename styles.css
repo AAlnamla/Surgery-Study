@@ -8,7 +8,7 @@
   --ok-bg: #e4efdc; --bad-bg: #f8e3df; --warn-bg: #f7ead9;
   /* system tints (Grove pastel family) */
   --s-vascular: #f0a9c2; --s-ugi: #f2ad74; --s-lgi: #e8c07a; --s-hpb: #b7cf8a; --s-trauma: #e89a8a;
-  --s-periop: #7fc2c9; --s-ortho: #c9b9a6; --s-endo: #b88fd0; --s-peds: #9fbf8c; --s-uro: #a5b4e6; --s-chest: #8fb3d9;
+  --s-periop: #7fc2c9; --s-ortho: #c9b9a6; --s-endo: #b88fd0; --s-peds: #9fbf8c; --s-uro: #a5b4e6; --s-chest: #8fb3d9; --s-eye: #e6a6a0;
   --radius: 24px; --tabh: 76px;
   font-size: 16px;
 }

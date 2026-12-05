@@ -882,6 +882,11 @@
       ${S.misses.filter((m) => !m.done).length ? `<h3>Your miss log</h3>${S.misses.filter((m) => !m.done).slice().reverse().map((m) => missCard(m, false)).join("")}` : ""}
 
       ${uworldBlocks()}
+      ${(window.AMBOSS_SESSIONS || []).length ? `<h2>AMBOSS sessions</h2>${AMBOSS_SESSIONS.map((s) => `<div class="card">
+        <div class="row"><span class="title">${esc(s.date)} · ${s.n} Qs</span><span class="spacer"></span><span class="badge ok">${s.ok}/${s.n} · ${pct(s.ok, s.n)}%</span></div>
+        <p class="small muted">Score impact ${esc(s.epc)} EPC. AMBOSS suggests:</p>
+        <div class="row">${s.recs.map((r) => `<span class="badge">${esc(r)}</span>`).join("")}</div></div>`).join("")}
+        <div class="btn-row"><button class="btn ghost sm" data-topic="gaps2mixed">Open the AMBOSS picks topic</button></div>` : ""}
       <h2>UWorld baseline (28 Nov)</h2>
       <p class="small muted">Surgery: 44% overall, 10th percentile, 649/649 used. Worst systems by % correct:</p>
       ${UWORLD_BASELINE.map(([n, p, c]) => `<div class="bar"><span class="name">${esc(n)} <span class="muted">(${c})</span></span><span class="track"><span class="fill" style="display:block;width:${p}%"></span></span><span class="pct">${p}%</span></div>`).join("")}
@@ -993,7 +998,18 @@
   function uworldBlocks() {
     const B = window.UWORLD_BLOCKS || [];
     if (!B.length) return "";
-    return `<h2>UWorld blocks</h2>` + B.slice().reverse().map((b) => {
+    const allTot = B.reduce((s, b) => s + b.items.length, 0), allOk = B.reduce((s, b) => s + b.items.filter((x) => x[6]).length, 0);
+    // questions you've now missed more than once (same UWorld id), and topics missed in 2+ blocks
+    const missCount = {}, topicMiss = {};
+    B.forEach((b) => b.items.forEach((x) => { if (!x[6]) { missCount[x[1]] = (missCount[x[1]] || 0) + 1; topicMiss[x[3]] = (topicMiss[x[3]] || 0) + 1; } }));
+    const repeatQ = Object.keys(missCount).filter((k) => missCount[k] > 1);
+    const repeatT = Object.keys(topicMiss).filter((k) => topicMiss[k] > 1).sort((x, y) => topicMiss[y] - topicMiss[x]);
+    const tmap = window.UW_TOPIC_MAP || {};
+    const head = `<h2>UWorld blocks</h2>
+      ${B.length > 1 ? `<div class="stat-grid"><div class="stat"><div class="n">${B.length}</div><div class="k">Blocks</div></div><div class="stat"><div class="n">${pct(allOk, allTot)}%</div><div class="k">All blocks (${allOk}/${allTot})</div></div><div class="stat"><div class="n">${repeatQ.length}</div><div class="k">Same Q missed twice</div></div></div>` : ""}
+      ${repeatT.length ? `<div class="card"><div class="title">Missed in more than one block</div><p class="small muted">These aren't bad luck. Open the topic before your next block.</p>
+        <div class="row" style="margin-top:6px">${repeatT.map((t) => tmap[t] && topicById(tmap[t]) ? `<button class="btn ghost sm" data-topic="${tmap[t]}">${esc(t)} ×${topicMiss[t]}</button>` : `<span class="badge bad">${esc(t)} ×${topicMiss[t]}</span>`).join("")}</div></div>` : ""}`;
+    return head + B.map((b) => {
       const it = b.items, ok = it.filter((x) => x[6]).length;
       const secs = it.map((x) => x[5]).sort((x, y) => x - y), avg = secs[Math.floor(secs.length / 2)];
       const othersAvg = Math.round(it.reduce((s, x) => s + x[4], 0) / it.length);
