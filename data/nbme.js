@@ -3,7 +3,7 @@
 
 window.NBME_HISTORY = [
   {
-    form: "NBME #1 (mic review)", date: "2026-11-26", score: null,
+    form: "Surgery Form 6 (NBME #1, mic review)", date: "2026-11-26", score: null,
     note: "Confirmed wrong: Q20, 27, 32, 35, 41, 44, 50. Fragile-correct: 4, 6, 17, 28, 36, 46, 48. Pattern: elimination instead of naming the dx, keyword hijacking, no consistent management order.",
     calib: null
   },
@@ -11,6 +11,11 @@ window.NBME_HISTORY = [
     form: "Surgery Form 7", date: "2026-11-28", score: "43/50 (86%)",
     note: "Missed Q1, 11, 19, 28, 38, 44, 46. 4 of 7 misses were 50s — the separator was already in the stem. Dx written on only 3 questions → write it on every one.",
     calib: [["Sure", 25, 25], ["Down to 2", 13, 9], ["Guess", 3, 2], ["Unmarked / ?", 9, 7]]
+  },
+  {
+    form: "Surgery Form 8", date: "2026-12-13", score: "42/50 (84%)",
+    note: "Missed Q5 (IIH → LP), 7 (BCC margins), 8 (frostbite → observe), 11 (post-op MI → ECG), 13 (femoral embolus), 22 (Crohn), 23 (juvenile polyposis), 24 (UC surveillance now). New problem: 4 misses marked SURE (5, 8, 11, 23) — confident knowledge gaps. 50s improved to 9/11. 3 of 8 misses were colorectal.",
+    calib: [["Sure (incl. S?)", 27, 23], ["Down to 2", 11, 9], ["Guess", 4, 2], ["Unmarked / ?", 8, 8]]
   }
 ];
 
@@ -22,8 +27,10 @@ window.RED_FLAGS = [
   { name: "Hyponatremia / SIADH", level: "Form 7", topics: ["sodium"] },
   { name: "GU trauma & nerve injuries", level: "Form 7", topics: ["gutrauma", "nerves"] },
   { name: "Pleural space / post-op lungs", level: "Form 7 + Form 1", topics: ["pleura", "postoplung"] },
-  { name: "Vascular", level: "Improving", topics: ["aaa", "pad", "vascmisc"] },
-  { name: "GI / colorectal", level: "Improved", topics: ["ibd", "sbo"] }
+  { name: "Vascular: embolus vs thrombosis", level: "Form 8 (Q13)", topics: ["ali", "gaps4"] },
+  { name: "Colorectal: IBD, polyposis, UC surveillance", level: "Form 8 ×3 (was improving)", topics: ["ibd", "gaps4", "colonca"] },
+  { name: "Post-op MI / shock physiology", level: "Form 8 + UWorld", topics: ["gaps3shock"] },
+  { name: "Confident misses: optic disc, frostbite, skin cancer margins", level: "Form 8 (marked S)", topics: ["gaps3eye", "gaps4", "melanoma"] }
 ];
 
 GUIDE.push(
