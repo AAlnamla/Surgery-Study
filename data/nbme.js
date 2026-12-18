@@ -13,7 +13,7 @@ window.NBME_HISTORY = [
     calib: [["Sure", 25, 25], ["Down to 2", 13, 9], ["Guess", 3, 2], ["Unmarked / ?", 9, 7]]
   },
   {
-    form: "Surgery Form 8", date: "2026-12-13", score: "42/50 (84%)",
+    form: "Surgery Form 8", date: "early Dec 2026", score: "42/50 (84%)",
     note: "Missed Q5 (IIH → LP), 7 (BCC margins), 8 (frostbite → observe), 11 (post-op MI → ECG), 13 (femoral embolus), 22 (Crohn), 23 (juvenile polyposis), 24 (UC surveillance now). New problem: 4 misses marked SURE (5, 8, 11, 23) — confident knowledge gaps. 50s improved to 9/11. 3 of 8 misses were colorectal.",
     calib: [["Sure (incl. S?)", 27, 23], ["Down to 2", 11, 9], ["Guess", 4, 2], ["Unmarked / ?", 8, 8]]
   }
