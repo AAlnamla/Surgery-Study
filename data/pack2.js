@@ -336,6 +336,7 @@ GUIDE.push(
     ],
     pearls: [
       "Peutz-Jeghers: hamartomas + dark spots on the lips; higher risk of breast, pancreas and GI cancer. Gardner: FAP + osteomas and desmoid tumors.",
+      "Read the HISTOLOGY to name the syndrome: adenomas (100s–1000s) = FAP; hamartomas with dilated cystic mucus-filled glands + abundant inflamed lamina propria = JUVENILE polyposis (child/teen with rectal bleeding, ≥5 polyps, SMAD4/BMPR1A, ↑ CRC risk); hamartomas with branching smooth muscle = Peutz-Jeghers; few flat right-sided adenomas + young CRC/endometrial cancer = Lynch. (Form 8 Q23: you marked FAP as SURE.)",
       "Anal squamous cancer (HPV) → chemoradiation, not surgery."
     ],
     checks: [

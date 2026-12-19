@@ -92,3 +92,16 @@ QUESTIONS.push(
     a: 2, takeaway: "Any alarm feature kills IBS. Fistula = transmural = Crohn."
   }
 );
+
+QUESTIONS.push({
+  id: "g4q3", hard: true, system: "lgi", topic: "colonca",
+  stem: "A 14-year-old girl has 8 months of painless intermittent bright red blood per rectum. She has no skin or mucosal pigmentation and no family history of colon cancer. Colonoscopy shows 15 pedunculated polyps, 0.5–2 cm, scattered through the colon and rectum. Histology shows hamartomatous polyps with cystically dilated, mucus-filled glands set in expanded, inflamed lamina propria, with no smooth muscle branching and no dysplasia. Mutation analysis is most likely to show a defect in which gene?",
+  options: [
+    { t: "APC", why: "FAP: hundreds to thousands of ADENOMAS, not hamartomas." },
+    { t: "STK11", why: "Peutz-Jeghers: hamartomas with arborizing smooth muscle + perioral pigmentation." },
+    { t: "SMAD4 (or BMPR1A)", why: "Correct. Juvenile polyposis syndrome: ≥5 juvenile (cystic, mucus-filled, inflamed lamina propria) polyps." },
+    { t: "MLH1", why: "Lynch: few adenomas, right-sided cancers, endometrial cancer." },
+    { t: "PTEN", why: "Cowden: hamartomas + trichilemmomas, breast and thyroid cancer, macrocephaly." }
+  ],
+  a: 2, takeaway: "Name the polyp type first: cystic mucus-filled glands + inflamed lamina propria = juvenile (SMAD4/BMPR1A). Adenomas = FAP."
+});
