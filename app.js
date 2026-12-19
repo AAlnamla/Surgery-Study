@@ -39,7 +39,7 @@
       b.items.forEach(([n, qid, uwsys, topic, others, secs, ok, sys]) => {
         if (ok) return;
         S.misses.push({ id: "uw" + qid + "-" + b.id, src: "UWorld", system: sys, topic, err: "untagged",
-          note: `UWorld #${qid} · ${others}% of others got it · you took ${secs}s`, uw: { qid, others, secs, topicId: (window.UW_TOPIC_MAP || {})[topic] },
+          note: `UWorld #${qid}` + (others != null ? ` · ${others}% of others got it` : "") + (secs != null ? ` · you took ${secs}s` : ""), uw: { qid, others, secs, topicId: (window.UW_TOPIC_MAP || {})[topic] },
           ts: Date.now(), box: 1, due: new Date().setHours(0, 0, 0, 0), done: false });
         added++;
       });
@@ -1003,23 +1003,29 @@
     const missCount = {}, topicMiss = {};
     B.forEach((b) => b.items.forEach((x) => { if (!x[6]) { missCount[x[1]] = (missCount[x[1]] || 0) + 1; topicMiss[x[3]] = (topicMiss[x[3]] || 0) + 1; } }));
     const repeatQ = Object.keys(missCount).filter((k) => missCount[k] > 1);
+    const res = {}, qTopic = {};
+    B.forEach((b) => b.items.forEach((x) => { (res[x[1]] = res[x[1]] || new Set()).add(!!x[6]); qTopic[x[1]] = x[3]; }));
+    const flip = Object.keys(res).filter((k) => res[k].size > 1);
     const repeatT = Object.keys(topicMiss).filter((k) => topicMiss[k] > 1).sort((x, y) => topicMiss[y] - topicMiss[x]);
     const tmap = window.UW_TOPIC_MAP || {};
     const head = `<h2>UWorld blocks</h2>
       ${B.length > 1 ? `<div class="stat-grid"><div class="stat"><div class="n">${B.length}</div><div class="k">Blocks</div></div><div class="stat"><div class="n">${pct(allOk, allTot)}%</div><div class="k">All blocks (${allOk}/${allTot})</div></div><div class="stat"><div class="n">${repeatQ.length}</div><div class="k">Same Q missed twice</div></div></div>` : ""}
       ${repeatT.length ? `<div class="card"><div class="title">Missed in more than one block</div><p class="small muted">These aren't bad luck. Open the topic before your next block.</p>
         <div class="row" style="margin-top:6px">${repeatT.map((t) => tmap[t] && topicById(tmap[t]) ? `<button class="btn ghost sm" data-topic="${tmap[t]}">${esc(t)} ×${topicMiss[t]}</button>` : `<span class="badge bad">${esc(t)} ×${topicMiss[t]}</span>`).join("")}</div></div>` : ""}`;
-    return head + B.map((b) => {
+    const flipCard = flip.length ? `<div class="card"><div class="title">Right once, wrong another time (${flip.length})</div><p class="small muted">Same UWorld question, different result. You remembered an answer, not the reason. Re-learn the mechanism.</p>
+        <div class="row" style="margin-top:6px">${flip.map((k) => { const t = qTopic[k]; return tmap[t] && topicById(tmap[t]) ? `<button class="btn ghost sm" data-topic="${tmap[t]}">${esc(t)} #${k}</button>` : `<span class="badge bad">${esc(t)} #${k}</span>`; }).join("")}</div></div>` : "";
+    return head + flipCard + B.map((b) => {
       const it = b.items, ok = it.filter((x) => x[6]).length;
-      const secs = it.map((x) => x[5]).sort((x, y) => x - y), avg = secs[Math.floor(secs.length / 2)];
-      const othersAvg = Math.round(it.reduce((s, x) => s + x[4], 0) / it.length);
+      const timed = it.filter((x) => typeof x[5] === "number"), withPct = it.filter((x) => typeof x[4] === "number");
+      const secs = timed.map((x) => x[5]).sort((x, y) => x - y), avg = secs.length ? secs[Math.floor(secs.length / 2)] : null;
+      const othersAvg = withPct.length ? Math.round(withPct.reduce((s, x) => s + x[4], 0) / withPct.length) : null;
       const miss = it.filter((x) => !x[6]);
-      const easy = miss.filter((x) => x[4] >= 65), rushed = miss.filter((x) => x[5] < 60), sink = it.filter((x) => x[5] > 300);
+      const easy = miss.filter((x) => typeof x[4] === "number" && x[4] >= 65), rushed = miss.filter((x) => typeof x[5] === "number" && x[5] < 60), sink = it.filter((x) => typeof x[5] === "number" && x[5] > 300);
       const bySys = {};
       it.forEach((x) => { const k = x[7]; bySys[k] = bySys[k] || [0, 0]; bySys[k][0]++; if (x[6]) bySys[k][1]++; });
       return `<div class="card">
         <div class="row"><span class="title">${esc(b.label)}</span><span class="spacer"></span><span class="badge ${pct(ok, it.length) >= 60 ? "ok" : "bad"}">${ok}/${it.length} · ${pct(ok, it.length)}%</span></div>
-        <p class="small muted">Others averaged ${othersAvg}% on these questions. Your median was ${avg}s per question (exam pace is ~90s).</p>
+        ${othersAvg != null ? `<p class="small muted">Others averaged ${othersAvg}% on these questions.${avg != null ? ` Your median was ${avg}s per question (exam pace is ~90s).` : ""}</p>` : (b.note ? `<p class="small muted">${esc(b.note)}</p>` : "")}
         ${Object.entries(bySys).sort((a, b) => a[1][1] / a[1][0] - b[1][1] / b[1][0]).map(([k, [n, r]]) => `<div class="bar"><span class="name">${esc(sysName(k))} <span class="muted">(${n})</span></span><span class="track"><span class="fill" style="display:block;width:${pct(r, n)}%"></span></span><span class="pct">${r}/${n}</span></div>`).join("")}
         ${easy.length ? `<div class="trap small" style="margin-top:10px">Missed what most people got (≥65%): ${easy.map((x) => esc(x[3]) + " " + x[4] + "%").join(", ")}</div>` : ""}
         ${rushed.length ? `<div class="pearl small">Missed in under a minute: ${rushed.map((x) => esc(x[3]) + " " + x[5] + "s").join(", ")}. Slow down on those.</div>` : ""}
