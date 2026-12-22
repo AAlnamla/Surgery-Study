@@ -180,6 +180,11 @@
       </div>
       <h2>Today</h2>
       ${todayPlan(st, days)}
+      ${window.FINAL_REVIEW ? `<div class="hero" id="finalCard" style="background:var(--s-periop);color:#1f2a2c">
+        <div class="kicker">Attending's final review</div>
+        <div class="title">Final review — perioperative</div>
+        <div class="one small">${FINAL_REVIEW.notes.length} lines from the review, expanded · ${QUESTIONS.filter((q) => q.final).length} questions · ${FINAL_REVIEW.looks.length} tables</div>
+      </div>` : ""}
       <div class="hero" id="ladderCard">
         <div class="kicker">Read before every block</div>
         <div class="title">The management ladder</div>
@@ -203,6 +208,8 @@
       <div id="gchips"></div>
       <div id="glist"></div>`;
     $("#ladderCard").onclick = () => { location.hash = "guide/ladder"; };
+    cameFromFinal = false;
+    if ($("#finalCard")) $("#finalCard").onclick = () => { location.hash = "guide/final"; };
     $("#mythCard").onclick = () => { location.hash = "guide/myths"; };
     document.querySelectorAll("[data-plan]").forEach((c) => c.onclick = () => runPlan(c.dataset.plan, c.dataset.arg));
     const sceneEl = $("#scene");
@@ -340,6 +347,40 @@
     next();
   }
 
+  // ---------- final review hub ----------
+  let cameFromFinal = false;
+  function renderFinal() {
+    const F = window.FINAL_REVIEW;
+    if (!F) return renderGuide();
+    cameFromFinal = true;
+    const fq = QUESTIONS.filter((q) => q.final);
+    const fixes = F.notes.filter((n) => n[3]).length;
+    view.innerHTML = `
+      <button class="back" onclick="location.hash='guide'">← Guide</button>
+      <h1>${esc(F.title)}</h1>
+      <p class="sub">${esc(F.sub)}</p>
+      <div class="btn-row"><button class="btn" id="fquiz">Quiz: ${fq.length} final-review questions</button></div>
+      <div class="section"><div class="label">The attending's list (${F.notes.length} lines${fixes ? " · " + fixes + " ⚠ fixes" : ""})</div>
+        ${F.notes.map(([line, full, tid, fix]) => {
+          const t = topicById(tid);
+          return `<details class="check"><summary>${fix ? "⚠ " : ""}${esc(line)}</summary>${esc(full)}${t ? `<div style="margin-top:8px"><a href="#guide/${t.id}" class="small"><b>Open: ${esc(t.title.replace(/^Final review: /, ""))} →</b></a></div>` : ""}</details>`;
+        }).join("")}
+      </div>
+      <div class="section"><div class="label">Topics</div>
+        ${F.topics.map(topicById).filter(Boolean).map((t) => `<div class="card tap" data-t="${t.id}" style="--sys:var(--s-${t.system})">
+          <div class="kicker"><span class="dot"></span>${esc(sysName(t.system))}</div>
+          <div class="title">${esc(t.title.replace(/^Final review: /, ""))}</div>
+          <div class="one small">${esc(t.one)}</div></div>`).join("")}
+      </div>
+      <div class="section"><div class="label">Tables</div>
+        ${F.looks.map((id) => LOOKALIKES.find((l) => l.id === id)).filter(Boolean).map((l) => `<div class="card tap" data-l="${l.id}" style="--sys:var(--s-${l.system})">
+          <div class="title">${esc(l.title.replace(/^Final review: /, ""))}</div>
+          <div class="one small muted">${esc(l.sep)}</div></div>`).join("")}
+      </div>`;
+    $("#fquiz").onclick = () => startQuiz(shuffle(fq.map((q) => q.id)));
+    document.querySelectorAll("[data-t]").forEach((c) => c.onclick = () => location.hash = "guide/" + c.dataset.t);
+    document.querySelectorAll("[data-l]").forEach((c) => c.onclick = () => location.hash = "lookalikes/" + c.dataset.l);
+  }
   function renderMyths() {
     view.innerHTML = `
       <button class="back" onclick="location.hash='guide'">← Guide</button>
@@ -351,6 +392,7 @@
     stopSpeech();
     if (id === "ladder") return renderLadder();
     if (id === "myths") return renderMyths();
+    if (id === "final") return renderFinal();
     const t = topicById(id);
     if (!t) return renderGuide();
     const st = S.topics[t.id];
@@ -387,7 +429,8 @@
         ${qs.length ? `<button class="btn" id="tq">Quiz this topic (${qs.length})</button>` : ""}
         ${looks.length ? `<button class="btn ghost" id="tl">Related look-alikes</button>` : ""}
       </div>`;
-    $("#gback").onclick = () => { stopSpeech(); location.hash = "guide"; };
+    if (cameFromFinal) $("#gback").textContent = "← Final review";
+    $("#gback").onclick = () => { stopSpeech(); location.hash = cameFromFinal ? "guide/final" : "guide"; };
     if ($("#listen")) {
       $("#listen").onclick = () => {
         if (speechSynthesis.speaking) { stopSpeech(); $("#listen").textContent = "▶ Listen"; return; }
@@ -506,6 +549,7 @@
   // =====================================================================
   let looksSys = "all";
   function renderLooks() {
+    cameFromFinal = false;
     view.innerHTML = `
       <h1>Look-alikes</h1>
       <p class="sub">Side by side. The bold line at the bottom is the separator — the one feature that decides it on an NBME stem.</p>
@@ -529,7 +573,8 @@
         <tbody>${l.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
       </table></div>
       <div class="sep">Separator: ${esc(l.sep)}</div>`;
-    $("#lback").onclick = () => location.hash = "lookalikes";
+    if (cameFromFinal) $("#lback").textContent = "← Final review";
+    $("#lback").onclick = () => location.hash = cameFromFinal ? "guide/final" : "lookalikes";
   }
 
   // =====================================================================
